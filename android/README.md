@@ -1,4 +1,4 @@
-# GearCalculator for Android
+# Dişli Atölyesi for Android
 
 The Android app packages the spur gear calculator from `docs/` and opens it offline. It supports Android 8.0 and later with an up-to-date Android System WebView. Use **CSV indir** to select a destination in the Android file picker.
 

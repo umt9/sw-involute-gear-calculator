@@ -105,7 +105,7 @@ namespace GearCalculator
             if (!IsLoaded) return;
             bool isTR = cmbLanguage.SelectedIndex == 1;
 
-            lblMainTitle.Text = isTR ? "DİŞLİ TASARIMCISI" : "GEAR GENERATOR";
+            lblMainTitle.Text = isTR ? "TEK DİŞLİ" : "SINGLE GEAR";
             lblGearType.Text = isTR ? "Dişli Tipi Seçimi" : "Gear Type Selection";
             lblBasicParams.Text = isTR ? "TEMEL PARAMETRELER" : "BASIC PARAMETERS";
             lblModule.Text = isTR ? "Modül" : "Module";

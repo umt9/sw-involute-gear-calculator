@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <Product>Dişli Atölyesi</Product>
+    <AssemblyTitle>Dişli Atölyesi</AssemblyTitle>
+    <Version>3.1.1</Version>
   </PropertyGroup>
 
 </Project>

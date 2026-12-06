@@ -1,4 +1,4 @@
-# GearCalculator
+# Dişli Atölyesi
 
 Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırlamak üzere geliştirilmiş bir atölye aracı. Telefonda iki dış düz dişliyi birlikte inceleyebilir, Windows uygulamasında tek dişlinin geometrisi üzerinde çalışabilirsiniz.
 
@@ -10,8 +10,8 @@ Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırla
 
 | Platform | İçerik | Bağlantı |
 | --- | --- | --- |
-| Android 8+ | Çevrimdışı dişli çifti hesabı, açık/koyu tema ve CSV kaydetme. Güncel Android System WebView gerekir. | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.1.0/GearCalculator-Android.apk) |
-| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.1.0/GearCalculator-Windows-x64.exe) |
+| Android 8+ | Çevrimdışı dişli çifti hesabı, açık/koyu tema ve CSV kaydetme. Güncel Android System WebView gerekir. | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.1.1/Disli-Atolyesi-Android.apk) |
+| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.1.1/Disli-Atolyesi-Windows-x64.exe) |
 | Tarayıcı | Kurulum gerektirmeyen mobil ve masaüstü hesaplayıcı | [Canlı hesaplayıcı](https://umt9.github.io/sw-involute-gear-calculator/) |
 
 ## Düz dişli çiftini deneyin

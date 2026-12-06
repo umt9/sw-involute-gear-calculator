@@ -1,18 +1,24 @@
-# GearCalculator geliştirme planı
+# Dişli Atölyesi · özellik planı
 
-## İlk örnek · telefondan atölye hesabı
+**Önerilen amaç:** Atölyedeki bir ölçüyü veya tasarım hedefini, kontrol edilebilir dişli ölçülerine ve SOLIDWORKS’te kullanılabilecek geometriye dönüştürmek. Windows’taki **Tek Dişli** ve web ile Android’deki **Dişli Çifti** bu işin iki adımı.
 
-Modül, iki diş sayısı ve basınç açısıyla bir dış düz dişli çifti hesaplanır. Girişler ve sonuçlar aynı ekranda kalır. Şemadaki iki renk pinyon ile çarkı ayırır. Açık ve koyu temalarda ölçüler ve birimler aynı konumdadır. CSV, tekrar hesap yapmadan ölçüleri çalışma dosyasına taşır.
+## Mevcut uygulamada gördüklerimiz
 
-Referans örnek 2 mm modül, 20/40 diş ve 20° basınç açısıdır. Oran 2, eksen mesafesi 60 mm, teorik kavrama oranı yaklaşık 1,635 olmalıdır. Web testleri bu sonuçları, sınır durumlarını ve CSV biçimini denetler.
+- Windows’ta temel daireden SOLIDWORKS denklemleri üretiliyor. Görsel önizleme ise her dişi düz çizgi parçalarıyla gösteriyor. Modül, diş sayısı ve açı sonuçlarıyla çizimin varsayımlarını aynı yerde görmek zor.
+- Windows’ta diş sayısı ondalıklı okunabiliyor, çizimde aşağı yuvarlanıyor. Örneğin 20,5 girişinde hesap ile çizim farklı diş sayılarını kullanabiliyor. Konik dişlide koni açısı 45° sabit.
+- Telefonda çiftin iki diş sayısını önceden bilmek gerekiyor. CSV ile ölçüler taşınabiliyor. Windows tarafında aynı işi dosyadan açıp sürdürme akışı bulunmuyor.
 
-## Sonraki geliştirmeler
+## Birlikte seçilecek geliştirmeler
 
-| Öncelik | Kullanıcının yapabileceği iş | Tamamlanma ölçütü |
-| --- | --- | --- |
-| 1 · Masaüstü hesabını güvenilir kıl | Geçersiz diş sayısını, şaft ölçüsünü veya uygunsuz açıyı ilgili alanda görebilmek | Kesirli diş sayısı ve geometrinin dışına taşan delik reddedilir. Helisel hesapta normal ve alın düzlemi değerleri ayrı gösterilir. Her dişli türünün kaynaklı referans hesabı testi geçer. |
-| 2 · Hedef ölçüden çift seçmek | Atölyedeki sabit eksen mesafesi ve istenen devir oranı için uygun diş çiftlerini bulmak | Kullanıcı modülü, toleransı ve hedef oranı girer. Uyan tam sayı çiftleri, oran hatası ve mesafe farkıyla sıralanır. |
-| 3 · Hesabı CAD’e aktarmak | Seçilen çifti CAD ortamında ölçüleriyle açmak | Evolvent yanakları ve kök bölgesi için varsayımlar raporda görünür. DXF, milimetre biriminde SOLIDWORKS’e geri alınarak ölçüler doğrulanır. |
-| 4 · İş kayıtlarını karşılaştırmak | İki tasarımı kaydedip aynı tabloda karşılaştırmak | Kayıt yeniden açıldığında girişler, birimler ve hesap sürümü korunur. Yazdırılabilir rapor iki tasarımın farklarını gösterir. |
+| Sıra | Özellik | Atölyede kullanım ve kabul örneği | Efor |
+| --- | --- | --- | --- |
+| 1 | Güvenilir hesap temeli | 20,5 diş girişinde tutarsız çizimi durdur. Normal ve alın düzlemindeki değerleri etiketle. Ortak bir dış düz dişli örneğinde Windows ve telefon aynı bölüm ve temel çaplarını vermeli. | Küçük–orta |
+| 2A | Ölçülen dişliyi tanı | Dış çapı ve sayılan dişleri gir. Örneğin 44 mm ve 20 diş için, standart ve profil kaydırmasız dış düz dişli varsayımıyla 2 mm modül öner. Ölçüm toleransını ve aşınma/profil kaydırması belirsizliğini göster. | Orta |
+| 2B | Sabit millere çift seç | Mil mesafesi, modül, hedef oran ve toleransı gir. 60 mm, 2 mm modül ve 2:1 oran için 20/40 çiftini bul. Alternatifleri mesafe ve oran hatasıyla sırala. | Orta |
+| 3 | Telefondaki hesabı SOLIDWORKS’e taşı | Telefondan bir proje dosyası çıkar, Windows’ta aç, pinyonu veya çarkı seç. Birimleri, basınç açısını ve diş sayısını koruyarak denklemleri ve geçerli parametre aralığını kopyala. | Orta |
+| 4 | Doğrulanmış CAD profili | İlk etapta yalnız standart dış düz dişli için evolvent yanak ve açıkça tanımlanmış kök geometrisi üret. DXF’yi SOLIDWORKS’e geri alıp kapalı konturu, birimi ve örnek çapları ölçerek doğrula. | Büyük |
+| 5 | Atölye föyü ve karşılaştırma | İki adayı aynı tabloda karşılaştır. Seçilen çiftin girişlerini, varsayımlarını, çaplarını ve oranını tek sayfada yazdır. | Küçük–orta |
 
-Önce referans hesaplarını genişletmek, ardından DXF geliştirmek önemli. Bugünkü şematik önizlemeyi doğrudan DXF olarak dışa aktarmak, kesilecek diş profilini yanlış temsil eder.
+**Önerdiğim sıra:** Önce 1. Sonra en sık yapılan işe göre **2A veya 2B**, ardından seçilen işin sonucunu CAD’e taşıyan 3. DXF için doğrulanmış profil gerekir. Föy ve karşılaştırma, gerçek bir iş kaydında ihtiyaç görüldüğünde öne alınabilir.
+
+Eforlar göreli tahmindir. Bu liste, birlikte karar vermek için hazırlanmış bir taslaktır.
