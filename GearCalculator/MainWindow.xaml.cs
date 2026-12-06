@@ -12,9 +12,46 @@ namespace GearCalculator
 {
     public partial class MainWindow : Window
     {
+        private GearData? previewGear;
+        private bool isLightTheme;
+
         public MainWindow()
         {
             InitializeComponent();
+            ApplyTheme();
+        }
+
+        private void BtnTheme_Click(object sender, RoutedEventArgs e)
+        {
+            isLightTheme = !isLightTheme;
+            ApplyTheme();
+        }
+
+        private void ApplyTheme()
+        {
+            SetThemeBrush("WindowBrush", Colors.White, Color.FromRgb(18, 18, 18));
+            SetThemeBrush("PanelBrush", Color.FromRgb(245, 247, 250), Color.FromRgb(30, 30, 30));
+            SetThemeBrush("BorderBrush", Color.FromRgb(195, 204, 216), Color.FromRgb(51, 51, 51));
+            SetThemeBrush("HoverBrush", Color.FromRgb(221, 231, 242), Color.FromRgb(51, 51, 51));
+            SetThemeBrush("MutedTextBrush", Color.FromRgb(79, 91, 106), Color.FromRgb(153, 153, 153));
+            SetThemeBrush("TextBrush", Color.FromRgb(27, 39, 54), Colors.White);
+            SetThemeBrush("AccentBrush", Color.FromRgb(26, 93, 159), Color.FromRgb(52, 152, 219));
+            SetThemeBrush("ReportBrush", Color.FromRgb(20, 103, 64), Color.FromRgb(46, 204, 113));
+            SetThemeBrush("ProfileStrokeBrush", Color.FromRgb(26, 70, 115), Colors.White);
+            UpdateThemeLabel();
+        }
+
+        private void SetThemeBrush(string resourceKey, Color light, Color dark)
+        {
+            Resources[resourceKey] = new SolidColorBrush(isLightTheme ? light : dark);
+        }
+
+        private void UpdateThemeLabel()
+        {
+            bool isTR = cmbLanguage.SelectedIndex == 1;
+            btnTheme.Content = isLightTheme
+                ? (isTR ? "Koyu tema" : "Dark theme")
+                : (isTR ? "Açık tema" : "Light theme");
         }
 
         private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
@@ -92,6 +129,7 @@ namespace GearCalculator
             btnGenerate.Content = isTR ? "HESAPLA VE ÇİZ" : "GENERATE & DRAW";
             txtTechData.Text = isTR ? "--- HESAPLAMA SONUÇLARI ---\nSonuçlar bekleniyor..." : "--- CALCULATION RESULTS ---\nWaiting for results...";
             lblPreview.Text = isTR ? "CANLI ÖN İZLEME" : "LIVE PREVIEW";
+            UpdateThemeLabel();
         }
 
         private void btnClear_Click(object sender, RoutedEventArgs e)
@@ -99,7 +137,8 @@ namespace GearCalculator
             txtModule.Clear(); txtTeeth.Clear();
             if (txtHelixAngle != null) txtHelixAngle.Clear();
             txtWidth.Clear(); txtPipeDia.Clear(); txtBore.Clear(); txtKeyWidth.Clear(); txtKeyDepth.Clear();
-            GearCanvas.Children.Clear();
+            previewGear = null;
+            RenderPreview(previewGear);
             txtTechData.Text = cmbLanguage.SelectedIndex == 1 ? "--- HESAPLAMA SONUÇLARI ---\nEkran temizlendi." : "--- CALCULATION RESULTS ---\nScreen cleared.";
         }
 
@@ -159,9 +198,9 @@ namespace GearCalculator
                     report += "[ SOLIDWORKS INVOLUTE EQUATIONS ]\n";
                     report += $"{result.SwEquationX}\n{result.SwEquationY}\n";
                 }
+                RenderPreview(result);
+                previewGear = result;
                 txtTechData.Text = report;
-
-                DrawGear(result);
             }
             catch (Exception)
             {
@@ -169,9 +208,20 @@ namespace GearCalculator
             }
         }
 
-        private void DrawGear(GearData gear)
+        private void GearCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            RenderPreview(previewGear);
+        }
+
+        private void RenderPreview(GearData? gear)
         {
             GearCanvas.Children.Clear();
+            if (gear != null) DrawGear(gear);
+            lblPreview.Visibility = gear == null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void DrawGear(GearData gear)
+        {
             double centerX = GearCanvas.ActualWidth / 2.0;
             double centerY = GearCanvas.ActualHeight / 2.0;
             if (centerX == 0 || centerY == 0) return;
@@ -181,7 +231,7 @@ namespace GearCalculator
             bool isTypeHelical = gear.GearType.Contains("Helical") || gear.GearType.Contains("Helisel") || gear.GearType.Contains("Spiral") || gear.GearType.Contains("Bevel") || gear.GearType.Contains("Konik");
             bool isHelical = isTypeHelical && gear.HelixAngle > 0;
 
-            double pipeDia = SafeParse(txtPipeDia.Text);
+            double pipeDia = gear.PipeDiameter;
 
             double maxDim = gear.OuterDiameter;
             if (isInternal) maxDim = pipeDia > gear.RootDiameter ? pipeDia : gear.RootDiameter + 20;
@@ -274,7 +324,7 @@ namespace GearCalculator
             else
             {
                 path.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3498DB"));
-                path.Stroke = Brushes.White;
+                path.SetResourceReference(Shape.StrokeProperty, "ProfileStrokeBrush");
                 path.StrokeThickness = 1.5;
                 path.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 15, ShadowDepth = 5, Opacity = 0.6 };
             }
