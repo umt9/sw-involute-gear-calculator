@@ -6,6 +6,14 @@ Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırla
 
 [![Modül 2 ve 20/40 diş için çalışan web hesaplayıcısı](screenshots/gear-pair-web.png)](https://umt9.github.io/sw-involute-gear-calculator/)
 
+## İndir veya aç
+
+| Platform | İçerik | Bağlantı |
+| --- | --- | --- |
+| Android 8+ | Çevrimdışı dişli çifti hesabı, açık/koyu tema ve CSV kaydetme. Güncel Android System WebView gerekir. | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.1.0/GearCalculator-Android.apk) |
+| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.1.0/GearCalculator-Windows-x64.exe) |
+| Tarayıcı | Kurulum gerektirmeyen mobil ve masaüstü hesaplayıcı | [Canlı hesaplayıcı](https://umt9.github.io/sw-involute-gear-calculator/) |
+
 ## Düz dişli çiftini deneyin
 
 1. Modülü **2 mm**, pinyonu **20 diş**, çarkı **40 diş** ve basınç açısını **20°** seçin.
@@ -26,6 +34,12 @@ Windows masaüstü uygulamasını [.NET 10 SDK](https://dotnet.microsoft.com/dow
 
 ```powershell
 dotnet run --project GearCalculator/GearCalculator.csproj -c Release
+```
+
+Android paketini yeniden üretmek için [APK derleme yönergelerini](android/README.md) izleyin. Windows için tek dosyalı sürüm oluşturma komutu aşağıdadır.
+
+```powershell
+dotnet publish GearCalculator/GearCalculator.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
 Web örneğini açmak için `docs/index.html` dosyasını bir tarayıcıda açın. Hesap testleri için Node.js kullanın.
