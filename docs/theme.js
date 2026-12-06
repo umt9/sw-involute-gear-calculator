@@ -1,0 +1,44 @@
+(() => {
+  const root = document.documentElement;
+  const preferenceQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const storageKey = "gear-calculator-theme";
+
+  try {
+    const saved = window.localStorage.getItem(storageKey);
+    if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+  } catch {
+    // System colors remain available when storage is blocked.
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const toggle = document.querySelector("#theme-toggle");
+    const label = document.querySelector("#theme-label");
+    const icon = document.querySelector("#theme-icon");
+    const themeColors = document.querySelectorAll('meta[name="theme-color"]');
+    const isDark = () => root.dataset.theme === "dark" || (!root.dataset.theme && preferenceQuery.matches);
+
+    function updateControl() {
+      const dark = isDark();
+      const next = dark ? "Açık" : "Koyu";
+      label.textContent = next;
+      icon.textContent = dark ? "☀" : "☾";
+      toggle.setAttribute("aria-label", `${next} temaya geç`);
+      themeColors.forEach((meta) => meta.content = dark ? "#101c1b" : "#f4f1e9");
+    }
+
+    toggle.addEventListener("click", () => {
+      const theme = isDark() ? "light" : "dark";
+      root.dataset.theme = theme;
+      try {
+        window.localStorage.setItem(storageKey, theme);
+      } catch {
+        // The active choice still takes effect for this page.
+      }
+      updateControl();
+    });
+
+    preferenceQuery.addEventListener("change", updateControl);
+    updateControl();
+    toggle.hidden = false;
+  });
+})();

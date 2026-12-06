@@ -1,72 +1,37 @@
-# ⚙️ GearCalculator v3.0.0
+# GearCalculator
 
-![C#](https://img.shields.io/badge/Language-C%23-239120?style=for-the-badge&logo=c-sharp&logoColor=white)
-![WPF](https://img.shields.io/badge/Framework-WPF-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)
-![SolidWorks](https://img.shields.io/badge/Integration-SolidWorks-CE2A23?style=for-the-badge&logo=solidworks&logoColor=white)
-![Release](https://img.shields.io/badge/Release-v3.0.0-blue?style=for-the-badge)
+Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırlamak üzere geliştirilmiş bir atölye aracı. Telefonda iki dış düz dişliyi birlikte inceleyebilir, Windows uygulamasında tek dişlinin geometrisi üzerinde çalışabilirsiniz.
 
-**GearCalculator** is a modern, standalone desktop application designed for mechanical engineers, CAD designers, and students. Originally built as a Python script, version 3.0.0 has been completely rewritten in C# and WPF to provide a high-performance, real-time vector rendering engine and an advanced Dark Mode UI.
+**[Tarayıcıda hesapla](https://umt9.github.io/sw-involute-gear-calculator/) · [Sürümleri indir](https://github.com/umt9/sw-involute-gear-calculator/releases) · [Geliştirme planı](ROADMAP.md)**
 
-It calculates precise gear geometries and automatically generates parametric Involute Curve equations for seamless integration with SolidWorks.
+[![Modül 2 ve 20/40 diş için çalışan web hesaplayıcısı](screenshots/gear-pair-web.png)](https://umt9.github.io/sw-involute-gear-calculator/)
 
-## 🚀 What's New in v3.0.0? (The C# & WPF Rewrite)
+## Düz dişli çiftini deneyin
 
-- **No Python Environment Required:** The Windows x64 ZIP contains the compiled application and the files it needs to run.
-- **Live Vector Preview:** Instantly renders the gear profile in real-time as you type. Features auto-scaling to fit any dimension perfectly without overflowing.
-- **Expanded Gear Types:** Now fully supports **Spur, Helical, Internal, and Bevel gears**.
-- **Faux-3D Helical Shadows:** Dynamically generates a 3D-like depth shadow based on the specified Helix Angle (β).
-- **Advanced Boolean Geometry:** Visually models exact shaft bores, keyways, and even external pipe boundaries for internal gears by subtracting geometries in real-time.
-- **Smart Adaptive UI:** Input fields dynamically hide or show based on the selected gear type (e.g., Shaft details disappear when Internal Gear is selected, replaced by Pipe Outer Diameter).
-- **Culture-Independent Inputs:** Safely parses both dots (`.`) and commas (`,`) for decimal values, preventing regional format crashes.
+1. Modülü **2 mm**, pinyonu **20 diş**, çarkı **40 diş** ve basınç açısını **20°** seçin.
+2. Bölüm çapları **40 mm** ve **80 mm**, eksenler arası mesafe **60 mm**, oran **2** çıkar. Pinyon iki tur dönerken çark ters yönde bir tur döner.
+3. Bir diş sayısını değiştirerek sonucu ve şemayı karşılaştırın. **CSV indir** girişleri, sonuçları ve varsa diş dibi oyulması uyarısını kaydeder.
 
-## 📸 Screenshots
+Web hesabı, profil kaydırmasız ve standart tam diş yüksekliğine sahip dış düz dişliler içindir. Ekrandaki diş çizimi şematiktir. Verilen kavrama oranı teoriktir. [Geometri referansı](https://sdp-si.com/D815/D815-Technical-Section.pdf#page=35)
 
-Here is the professional v3.0.0 interface showcasing live previews of different gear geometries and calculations.
+## Windows ve SOLIDWORKS
 
-<img width="1822" height="1294" alt="3" src="https://github.com/user-attachments/assets/4d9d6b81-8d80-455d-91f8-523bb91b3acd" />
-<img width="1817" height="1287" alt="2" src="https://github.com/user-attachments/assets/d0fe9afb-51c0-4037-92c4-5335ad583d2c" />
-<img width="1813" height="1283" alt="1" src="https://github.com/user-attachments/assets/8ca0144f-bebb-42ec-80b9-8e5e129e52bd" />
+C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Konik dişli hesabı 45° koni açısı varsayar. Önizleme, kesici takım geometrisini temsil etmez.
 
+Mevcut [v3.0.0 Windows x64 ZIP paketini](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.0.0/GearCalculator-v3.0.0-win-x64.zip) kullanıyorsanız paketin tamamını çıkarıp içindeki GearCalculator.exe dosyasını açın.
 
-## 📊 Core Features
+## Geliştirme
 
-* **Instant SolidWorks Equations:** Generates the exact $X(t)$ and $Y(t)$ parametric equations needed to draw a perfect involute tooth profile in SolidWorks.
-* **Detailed Engineering Report:** Outputs Pitch, Outer, Root, and Base diameters, alongside the calculated Pitch ($p$).
-* **Dual Language Support:** Instantly switch between English and Turkish interfaces.
-
-## 🛠️ Installation & Usage
-
-The Windows x64 ZIP includes the .NET runtime and the DLLs required to start the application.
-
-1. Download [`GearCalculator-v3.0.0-win-x64.zip`](../../releases/download/v3.0.0/GearCalculator-v3.0.0-win-x64.zip) from the [v3.0.0 release](../../releases/tag/v3.0.0).
-2. Extract the entire ZIP to a folder.
-3. Run `GearCalculator.exe` from the extracted folder with the DLLs beside it.
-
-**Türkçe:** ZIP dosyasının tamamını bir klasöre çıkarın ve `GearCalculator.exe` dosyasını DLL’lerle aynı klasörden çalıştırın.
-
-## Build from source
-
-On Windows, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). From the repository root, run:
-
-```powershell
-dotnet build GearCalculator/GearCalculator.csproj -c Release
-```
-
-To build and launch the application:
+Windows masaüstü uygulamasını [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) ile çalıştırabilirsiniz.
 
 ```powershell
 dotnet run --project GearCalculator/GearCalculator.csproj -c Release
 ```
 
-## 💻 Tech Stack
+Web örneğini açmak için `docs/index.html` dosyasını bir tarayıcıda açın. Hesap testleri için Node.js kullanın.
 
-- **Language:** C#
-- **UI Framework:** WPF (Windows Presentation Foundation)
-- **Rendering Engine:** Native WPF `PathGeometry` & `CombinedGeometry` for real-time Boolean operations.
+```sh
+node --test tests/web-calculator.test.js
+```
 
-## 🤝 Contributing
-
-Contributions, issues, and feature requests are welcome! If you want to add new gear types, export options (like DXF), or CAD macros, feel free to fork the repository and submit a pull request.
-
----
-*Engineered for precision. Built for CAD professionals.*
+**English** · The Windows app calculates individual gear dimensions and generates parametric involute equations for SOLIDWORKS. The browser calculator compares a standard external spur gear pair, draws a schematic, and exports the inputs and dimensions as CSV. [Open the web calculator](https://umt9.github.io/sw-involute-gear-calculator/)
