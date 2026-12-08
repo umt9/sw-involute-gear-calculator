@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+
+namespace GearCalculator;
+
+public readonly record struct GearPoint(double X, double Y);
+
+public sealed class SpurProfile
+{
+    public const string RootTreatment = "Below-base flanks use radial extensions to the root circle; root arcs are not cutter-generated fillets. Reference geometry only.";
+
+    public IReadOnlyList<GearPoint> Outline { get; }
+    public IReadOnlyList<GearPoint> LeftFlank { get; }
+    public IReadOnlyList<GearPoint> RightFlank { get; }
+    public double LowerFlankBaseAngle { get; }
+    public double UpperFlankBaseAngle => -LowerFlankBaseAngle;
+    public double ChordTolerance { get; }
+    public double T1 { get; }
+    public double T2 { get; }
+
+    private SpurProfile(List<GearPoint> outline, List<GearPoint> lowerFlank, List<GearPoint> upperFlank,
+        double halfBaseAngle, double chordTolerance, double t1, double t2)
+    {
+        Outline = outline.AsReadOnly();
+        LeftFlank = lowerFlank.AsReadOnly();
+        RightFlank = upperFlank.AsReadOnly();
+        LowerFlankBaseAngle = -halfBaseAngle;
+        ChordTolerance = chordTolerance;
+        T1 = t1;
+        T2 = t2;
+    }
+
+    internal static SpurProfile Create(int teeth, double module, double pitchRadius, double baseRadius,
+        double rootRadius, double tipRadius)
+    {
+        double toothStep = 2 * Math.PI / teeth;
+        double startRadius = Math.Max(rootRadius, baseRadius);
+        double t1 = InvoluteParameter(startRadius, baseRadius);
+        double t2 = InvoluteParameter(tipRadius, baseRadius);
+        double pitchT = InvoluteParameter(pitchRadius, baseRadius);
+        double halfBase = toothStep / 4 + InvoluteAngle(pitchT);
+        double halfStart = halfBase - InvoluteAngle(t1);
+        double halfTip = halfBase - InvoluteAngle(t2);
+        if (halfStart >= toothStep / 2 || halfTip <= 0)
+            throw new ArgumentException("The tooth flanks overlap at the tip or between adjacent roots.");
+
+        double tolerance = Math.Min(0.01, module * 0.002);
+        // The maximum norm of the second derivative of the involute is rb*sqrt(1+t2²).
+        // Linear interpolation over a parameter width h has error at most h²*max(|f''|)/8.
+        double maxCurveDerivative = baseRadius * Math.Sqrt(1 + t2 * t2);
+        int flankSteps = Math.Max(1, (int)Math.Ceiling((t2 - t1) * Math.Sqrt(maxCurveDerivative / (8 * tolerance))));
+        var lower = new List<GearPoint>(flankSteps + 1);
+        var upper = new List<GearPoint>(flankSteps + 1);
+        for (int j = 0; j <= flankSteps; j++)
+        {
+            double t = j == flankSteps ? t2 : t1 + (t2 - t1) * j / flankSteps;
+            double radius = baseRadius * Math.Sqrt(1 + t * t);
+            GearPoint point = Polar(radius, -halfBase + InvoluteAngle(t));
+            lower.Add(point);
+            upper.Add(new GearPoint(point.X, -point.Y));
+        }
+
+        // Build one counterclockwise tooth sector and omit its closing vertex, shared by the next tooth.
+        var sector = new List<GearPoint>();
+        bool extendRoot = rootRadius < baseRadius;
+        if (extendRoot) sector.Add(Polar(rootRadius, -halfStart));
+        sector.AddRange(lower);
+        AddArcInterior(sector, tipRadius, -halfTip, halfTip, tolerance);
+        for (int j = upper.Count - 1; j >= 0; j--) sector.Add(upper[j]);
+        if (extendRoot) sector.Add(Polar(rootRadius, halfStart));
+        AddArcInterior(sector, rootRadius, halfStart, toothStep - halfStart, tolerance);
+
+        var outline = new List<GearPoint>(teeth * sector.Count);
+        for (int i = 0; i < teeth; i++)
+        {
+            double angle = i * toothStep;
+            double cosine = Math.Cos(angle);
+            double sine = Math.Sin(angle);
+            foreach (GearPoint point in sector)
+                outline.Add(new GearPoint(point.X * cosine - point.Y * sine, point.X * sine + point.Y * cosine));
+        }
+
+        return new SpurProfile(outline, lower, upper, halfBase, tolerance, t1, t2);
+    }
+
+    private static double InvoluteParameter(double radius, double baseRadius)
+    {
+        double ratio = radius / baseRadius;
+        return Math.Sqrt(Math.Max(0, (ratio - 1) * (ratio + 1)));
+    }
+
+    private static double InvoluteAngle(double t) => t - Math.Atan(t);
+
+    private static GearPoint Polar(double radius, double angle) =>
+        new(radius * Math.Cos(angle), radius * Math.Sin(angle));
+
+    private static void AddArcInterior(List<GearPoint> points, double radius,
+        double start, double end, double tolerance)
+    {
+        // Sagitta = 2*r*sin(theta/4)^2 for the chord subtended by theta.
+        double maxAngle = 4 * Math.Asin(Math.Sqrt(tolerance / (2 * radius)));
+        int steps = Math.Max(1, (int)Math.Ceiling((end - start) / maxAngle));
+        for (int i = 1; i < steps; i++)
+            points.Add(Polar(radius, start + (end - start) * i / steps));
+    }
+}

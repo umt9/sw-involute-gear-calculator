@@ -1,335 +1,564 @@
-using System;
 using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using Microsoft.Win32;
+using Path = System.Windows.Shapes.Path;
 
-namespace GearCalculator
+namespace GearCalculator;
+
+public partial class MainWindow : Window
 {
-    public partial class MainWindow : Window
+    private GearData? previewGear;
+    private GearInput? previewInput;
+    private bool isLightTheme;
+    private bool initializing = true;
+    private double zoom = 1;
+    private bool IsTurkish => cmbLanguage.SelectedIndex == 1;
+    private CultureInfo DisplayCulture => CultureInfo.GetCultureInfo(IsTurkish ? "tr-TR" : "en-US");
+
+    public MainWindow()
     {
-        private GearData? previewGear;
-        private bool isLightTheme;
+        InitializeComponent();
+        ApplyTheme();
+        foreach (TextBox input in new[] { txtModule, txtTeeth, txtPressure, txtWidth, txtHelixAngle,
+                     txtBevel, txtBore, txtKeyWidth, txtKeyDepth, txtPipeDia })
+            input.TextChanged += Input_Changed;
+        WorkshopPane.ImportRequested += ImportGear;
+        initializing = false;
+        ApplyLanguage();
+        UpdateGearFields();
+        OpenWorkshop(false);
+    }
 
-        public MainWindow()
+    private string T(string turkish, string english) => IsTurkish ? turkish : english;
+    private string N(double value) => value.ToString("0.######", DisplayCulture);
+
+    private void BtnTheme_Click(object sender, RoutedEventArgs e)
+    {
+        isLightTheme = !isLightTheme;
+        ApplyTheme();
+        RenderPreview();
+    }
+
+    private void ApplyTheme()
+    {
+        Theme("WindowBrush", "#F4F1E9", "#101C1B");
+        Theme("PanelBrush", "#FFFCF5", "#182725");
+        Theme("DraftBrush", "#E8EFE8", "#14231F");
+        Theme("GridBrush", "#CAD9CE", "#263D36");
+        Theme("BorderBrush", "#CAD1C6", "#405A54");
+        Theme("HoverBrush", "#E8EFE8", "#213732");
+        Theme("MutedTextBrush", "#415854", "#B6CCC4");
+        Theme("TextBrush", "#172F2E", "#EDF4EE");
+        Theme("AccentBrush", "#185B55", "#A0DED0");
+        Theme("AccentInkBrush", "#FFFFFF", "#102A25");
+        Theme("WarningBrush", "#963B29", "#FFC0A6");
+        Theme("ProfileStrokeBrush", "#185B55", "#A0DED0");
+        Theme("ProfileFillBrush", "#ACD5C9", "#2C685E");
+        Theme("ProfileShadowBrush", "#B5C1B9", "#405A54");
+        Theme("RootCircleBrush", "#813E2E", "#FFC0A6");
+        Theme("PitchCircleBrush", "#18473E", "#E5FCF4");
+        Theme("BaseCircleBrush", "#375A81", "#B8D8FF");
+        Theme("TipCircleBrush", "#66520B", "#FBE38B");
+        UpdateThemeLabel();
+    }
+
+    private void Theme(string key, string light, string dark) =>
+        Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(isLightTheme ? light : dark));
+
+    private Brush BrushFor(string key) => (Brush)FindResource(key);
+    private void UpdateThemeLabel() => btnTheme.Content = isLightTheme
+        ? T("Koyu tema", "Dark theme") : T("Açık tema", "Light theme");
+
+    private void SingleTab_Click(object sender, RoutedEventArgs e) => OpenWorkshop(false);
+    private void WorkshopTab_Click(object sender, RoutedEventArgs e) => OpenWorkshop(true);
+
+    private void OpenWorkshop(bool open)
+    {
+        SinglePane.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        WorkshopPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        SetTabStyle(btnSingleTab, !open);
+        SetTabStyle(btnWorkshopTab, open);
+    }
+
+    private static void SetTabStyle(Button button, bool active)
+    {
+        button.SetResourceReference(Control.BackgroundProperty, active ? "HoverBrush" : "WindowBrush");
+        button.SetResourceReference(Control.BorderBrushProperty, active ? "AccentBrush" : "BorderBrush");
+        AutomationProperties.SetItemStatus(button, active ? "Selected / Seçili" : "");
+    }
+
+    private void ImportGear(object? sender, GearInput gear)
+    {
+        ResetInputs();
+        cmbGearType.SelectedIndex = (int)gear.Type;
+        string Exact(double value) => value.ToString("R", DisplayCulture);
+        string Optional(double value) => value == 0 ? "" : Exact(value);
+
+        txtModule.Text = Exact(gear.Module);
+        txtTeeth.Text = gear.Teeth.ToString(DisplayCulture);
+        txtPressure.Text = Exact(gear.PressureAngle);
+        txtWidth.Text = Optional(gear.Width);
+        txtBore.Text = Optional(gear.Bore);
+        txtKeyWidth.Text = Optional(gear.KeywayWidth);
+        txtKeyDepth.Text = Optional(gear.KeywayDepth);
+        txtPipeDia.Text = Optional(gear.PipeDiameter);
+        txtHelixAngle.Text = Optional(gear.HelixAngle);
+        txtBevel.Text = Exact(gear.BevelPitchAngle);
+        OpenWorkshop(false);
+        CalculateGear();
+    }
+
+    private static bool TryNumber(string text, out double value) =>
+        double.TryParse(text.Trim().Replace(',', '.').Replace('−', '-'), NumberStyles.AllowDecimalPoint |
+            NumberStyles.AllowLeadingSign | NumberStyles.AllowExponent,
+            CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+
+    private double ReadNumber(TextBox input, string label, bool optional = false)
+    {
+        if (optional && string.IsNullOrWhiteSpace(input.Text)) return 0;
+        if (TryNumber(input.Text, out double value)) return value;
+        throw new ArgumentException(T($"{label}: Geçerli bir sayı girin.", $"{label}: Enter a valid number."));
+    }
+
+    private void NumberValidationTextBox(object sender, TextCompositionEventArgs e) =>
+        e.Handled = Regex.IsMatch(e.Text, "[^0-9eE.,+−-]+");
+
+    private void TextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        CalculateGear();
+    }
+
+    private void cmbGearType_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (initializing) return;
+        UpdateGearFields();
+        InvalidateResult();
+    }
+
+    private void UpdateGearFields()
+    {
+        var type = (GearType)cmbGearType.SelectedIndex;
+        panelHelix.Visibility = type is GearType.Helical or GearType.Internal ? Visibility.Visible : Visibility.Collapsed;
+        panelPipe.Visibility = type == GearType.Internal ? Visibility.Visible : Visibility.Collapsed;
+        panelShaft.Visibility = type == GearType.Internal ? Visibility.Collapsed : Visibility.Visible;
+        panelBevel.Visibility = type == GearType.Bevel ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void cmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!initializing) ApplyLanguage();
+    }
+
+    private void ApplyLanguage()
+    {
+        btnSingleTab.Content = T("Tek Dişli", "Single Gear");
+        btnWorkshopTab.Content = T("Atölye Araçları", "Workshop Tools");
+        lblMainTitle.Text = T("Dişli girdileri", "Gear inputs");
+        lblGearType.Text = T("Dişli tipi", "Gear type");
+        lblBasicParams.Text = T("Temel parametreler", "Basic parameters");
+        lblModule.Text = T("Modül (mm)", "Module (mm)");
+        lblTeeth.Text = T("Diş sayısı", "Teeth count");
+        lblPressure.Text = T("Basınç açısı α (°)", "Pressure angle α (°)");
+        lblBevel.Text = T("Bölüm konisi açısı δ (°)", "Pitch cone angle δ (°)");
+        lblHelixAngle.Text = T("Helis açısı β (°) · + sağ / − sol", "Helix angle β (°) · + right / − left");
+        lblWidth.Text = T("Diş genişliği B (mm)", "Face width B (mm)");
+        lblPipeDetails.Text = T("Dış çeper", "Outer rim");
+        lblPipeDia.Text = T("Boru dış çapı (mm)", "Pipe outer diameter (mm)");
+        lblShaftDetails.Text = T("Mil deliği ve kama", "Bore and keyway");
+        lblBore.Text = T("Mil deliği çapı (mm)", "Bore diameter (mm)");
+        lblKeyWidth.Text = T("Kama genişliği (mm)", "Keyway width (mm)");
+        lblKeyDepth.Text = T("Kama derinliği (mm)", "Keyway depth (mm)");
+        cbiGearSpur.Content = T("Düz dişli", "Spur gear");
+        cbiGearHelical.Content = T("Helisel dişli", "Helical gear");
+        cbiGearInternal.Content = T("İç dişli", "Internal gear");
+        cbiGearBevel.Content = T("Konik dişli", "Bevel gear");
+        foreach (var (input, label) in new[] { (txtModule, lblModule), (txtTeeth, lblTeeth), (txtPressure, lblPressure),
+            (txtBevel, lblBevel), (txtHelixAngle, lblHelixAngle), (txtWidth, lblWidth), (txtPipeDia, lblPipeDia),
+            (txtBore, lblBore), (txtKeyWidth, lblKeyWidth), (txtKeyDepth, lblKeyDepth) })
+            AutomationProperties.SetLabeledBy(input, label);
+        AutomationProperties.SetLabeledBy(cmbGearType, lblGearType);
+        btnGenerate.Content = T("Hesapla ve çiz", "Calculate and draw");
+        btnClear.Content = T("Temizle", "Clear");
+        lblProfileTitle.Text = T("Dişli profili", "Gear profile");
+        lblPreview.Text = T("Profili çizmek için değerleri girip hesaplayın.", "Enter values and calculate to draw the gear.");
+        chkCircles.Content = T("Referans daireleri", "Reference circles");
+        lblPitchCircle.Text = T("d Bölüm", "d Pitch");
+        lblTipCircle.Text = T("da Diş üstü", "da Tip");
+        lblRootCircle.Text = T("df Diş dibi", "df Root");
+        lblBaseCircle.Text = T("db Temel", "db Base");
+        btnZoomFit.Content = T("Sığdır", "Fit");
+        AutomationProperties.SetName(btnZoomIn, T("Yakınlaştır", "Zoom in"));
+        AutomationProperties.SetName(btnZoomOut, T("Uzaklaştır", "Zoom out"));
+        lblResultsTitle.Text = T("Ölçüler", "Dimensions");
+        lblEquations.Text = T("SolidWorks evolventi", "SolidWorks involute");
+        btnCopyX.Content = T("X kopyala", "Copy X");
+        btnCopyY.Content = T("Y kopyala", "Copy Y");
+        btnCopyAll.Content = T("Tümünü kopyala", "Copy all");
+        btnExport.Content = T("DXF dışa aktar", "Export DXF");
+        btnCompare.Content = T("Atölyede karşılaştır", "Compare in workshop");
+        lblValidation.Text = "";
+        lblActionStatus.Text = "";
+        WorkshopPane.IsTurkish = IsTurkish;
+        UpdateThemeLabel();
+        UpdateResult();
+    }
+
+    private void Input_Changed(object sender, TextChangedEventArgs e) => InvalidateResult();
+
+    private void InvalidateResult()
+    {
+        lblValidation.Text = "";
+        if (previewGear == null) return;
+        previewGear = null;
+        previewInput = null;
+        UpdateResult();
+    }
+
+    private void ResetInputs()
+    {
+        foreach (TextBox input in new[] { txtModule, txtTeeth, txtWidth, txtHelixAngle, txtPipeDia,
+                     txtBore, txtKeyWidth, txtKeyDepth }) input.Clear();
+        txtPressure.Text = "20";
+        txtBevel.Text = "45";
+        zoom = 1;
+        previewGear = null;
+        previewInput = null;
+        lblValidation.Text = "";
+        UpdateResult();
+    }
+
+    private void btnClear_Click(object sender, RoutedEventArgs e)
+    {
+        ResetInputs();
+        txtModule.Focus();
+    }
+
+    private void btnGenerate_Click(object sender, RoutedEventArgs e) => CalculateGear();
+
+    private void CalculateGear()
+    {
+        InvalidateResult();
+        try
         {
-            InitializeComponent();
-            ApplyTheme();
+            var type = (GearType)cmbGearType.SelectedIndex;
+            var module = ReadNumber(txtModule, lblModule.Text);
+            var teeth = ReadNumber(txtTeeth, lblTeeth.Text);
+            if (teeth != Math.Truncate(teeth) || teeth < 3 || teeth > int.MaxValue)
+                throw new ArgumentException(T("Diş sayısı en az 3 olan bir tam sayı olmalıdır.", "Teeth count must be an integer of at least 3."));
+            var input = new GearInput(type, module, (int)teeth,
+                Width: ReadNumber(txtWidth, lblWidth.Text, optional: true),
+                Bore: type == GearType.Internal ? 0 : ReadNumber(txtBore, lblBore.Text, optional: true),
+                KeywayWidth: type == GearType.Internal ? 0 : ReadNumber(txtKeyWidth, lblKeyWidth.Text, optional: true),
+                KeywayDepth: type == GearType.Internal ? 0 : ReadNumber(txtKeyDepth, lblKeyDepth.Text, optional: true),
+                HelixAngle: type is GearType.Helical or GearType.Internal ? ReadNumber(txtHelixAngle, lblHelixAngle.Text, optional: true) : 0,
+                PipeDiameter: type == GearType.Internal ? ReadNumber(txtPipeDia, lblPipeDia.Text, optional: true) : 0,
+                PressureAngle: ReadNumber(txtPressure, lblPressure.Text),
+                BevelPitchAngle: type == GearType.Bevel ? ReadNumber(txtBevel, lblBevel.Text) : 45);
+            previewGear = GearEngine.Calculate(input);
+            previewInput = input;
+            zoom = 1;
+            UpdateResult();
         }
-
-        private void BtnTheme_Click(object sender, RoutedEventArgs e)
+        catch (ArgumentException ex)
         {
-            isLightTheme = !isLightTheme;
-            ApplyTheme();
+            lblValidation.Text = T("Girdileri kontrol edin. ", "Check the inputs. ") + ex.Message;
         }
+    }
 
-        private void ApplyTheme()
+    private static string EquationBody(string equation)
+    {
+        int separator = equation.IndexOf('=');
+        return separator < 0 ? equation : equation[(separator + 1)..].Trim();
+    }
+
+    private string EquationRange(double? value) => value?.ToString("0.##########", CultureInfo.InvariantCulture) ?? "—";
+
+    private void UpdateResult()
+    {
+        var gear = previewGear;
+        bool available = gear != null;
+        bool hasCurve = available && gear!.Type != GearType.Bevel;
+        btnCopyX.IsEnabled = btnCopyY.IsEnabled = btnCopyAll.IsEnabled = hasCurve;
+        btnZoomIn.IsEnabled = btnZoomOut.IsEnabled = btnZoomFit.IsEnabled = available;
+        chkCircles.IsEnabled = available;
+        btnCompare.IsEnabled = available;
+        btnExport.IsEnabled = gear?.SpurProfile != null;
+        lblActionStatus.Text = "";
+        txtEquationX.Text = hasCurve ? EquationBody(gear!.SwEquationX) : "";
+        txtEquationY.Text = hasCurve ? EquationBody(gear!.SwEquationY) : "";
+        txtRange.Text = hasCurve ? $"t1 = {EquationRange(gear!.T1)}\nt2 = {EquationRange(gear.T2)}" : "";
+        lblRangeHelp.Text = gear?.SpurProfile is { } profile
+            ? T($"Tek yanak, dönüşsüz denklem. Alt yanağı {EquationRange(profile.LowerFlankBaseAngle)} radyan döndürün, üst yanak için sonucu X eksenine göre aynalayın.",
+                $"Single unrotated flank. Rotate by {EquationRange(profile.LowerFlankBaseAngle)} radians for the lower flank, then mirror across X for the upper flank.")
+            : available ? gear!.Type == GearType.Bevel
+                ? T("Ölçüler konik dişlinin büyük ucuna aittir.", "Dimensions apply at the large end of the bevel gear.")
+                : T("Alın düzleminde tek yanak referansı. Bu tip için eğri aralığı hesaplanmıyor.",
+                    "Single flank reference in the transverse plane. A curve range is unavailable for this type.")
+                : "";
+        lblGeometryNote.Text = gear?.UndercutRisk == true
+            ? T("Teorik diş dibi oyulması riski var.", "Theoretical undercut risk.") : "";
+        lblDxfScope.Text = gear?.SpurProfile != null
+            ? T("DXF dış hattı içerir. Mil deliği, kama yuvası ve kesici takımın diş dibi radyüsü kapsam dışıdır.",
+                "DXF contains the outer outline. The bore, keyway and cutter-generated root fillet are excluded.") : "";
+        lblPreviewMode.Text = available ? gear!.SpurProfile != null
+            ? T("Referans profil · mm", "Reference profile · mm")
+            : T("Şematik diş profili · mm", "Schematic tooth profile · mm") : "";
+        if (gear is null)
+            txtTechData.Text = T("Sonuçlar bekleniyor.", "Waiting for results.");
+        else
         {
-            SetThemeBrush("WindowBrush", Colors.White, Color.FromRgb(18, 18, 18));
-            SetThemeBrush("PanelBrush", Color.FromRgb(245, 247, 250), Color.FromRgb(30, 30, 30));
-            SetThemeBrush("BorderBrush", Color.FromRgb(195, 204, 216), Color.FromRgb(51, 51, 51));
-            SetThemeBrush("HoverBrush", Color.FromRgb(221, 231, 242), Color.FromRgb(51, 51, 51));
-            SetThemeBrush("MutedTextBrush", Color.FromRgb(79, 91, 106), Color.FromRgb(153, 153, 153));
-            SetThemeBrush("TextBrush", Color.FromRgb(27, 39, 54), Colors.White);
-            SetThemeBrush("AccentBrush", Color.FromRgb(26, 93, 159), Color.FromRgb(52, 152, 219));
-            SetThemeBrush("ReportBrush", Color.FromRgb(20, 103, 64), Color.FromRgb(46, 204, 113));
-            SetThemeBrush("ProfileStrokeBrush", Color.FromRgb(26, 70, 115), Colors.White);
-            UpdateThemeLabel();
-        }
-
-        private void SetThemeBrush(string resourceKey, Color light, Color dark)
-        {
-            Resources[resourceKey] = new SolidColorBrush(isLightTheme ? light : dark);
-        }
-
-        private void UpdateThemeLabel()
-        {
-            bool isTR = cmbLanguage.SelectedIndex == 1;
-            btnTheme.Content = isLightTheme
-                ? (isTR ? "Koyu tema" : "Dark theme")
-                : (isTR ? "Açık tema" : "Light theme");
-        }
-
-        private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.LeftButton == MouseButtonState.Pressed) DragMove();
-        }
-
-        private void BtnMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-        private void BtnMaximize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-        private void BtnClose_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
-
-        private double SafeParse(string input)
-        {
-            if (string.IsNullOrWhiteSpace(input)) return 0;
-            string cleanStr = input.Replace(',', '.');
-            double.TryParse(cleanStr, NumberStyles.Any, CultureInfo.InvariantCulture, out double result);
-            return result;
-        }
-
-        private void NumberValidationTextBox(object sender, TextCompositionEventArgs e)
-        {
-            Regex regex = new Regex("[^0-9.,]+");
-            e.Handled = regex.IsMatch(e.Text);
-        }
-
-        private void TextBox_KeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.Enter)
+            string Measure(string tr, string en, double value) => $"{T(tr, en)}  {N(value)} mm";
+            var measures = new List<string>
             {
-                UIElement element = e.Source as UIElement;
-                element?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                Measure("Bölüm çapı d", "Pitch dia. d", gear.PitchDiameter),
+                Measure("Diş üstü çapı da", "Tip dia. da", gear.OuterDiameter),
+                Measure("Diş dibi çapı df", "Root dia. df", gear.RootDiameter),
+                Measure("Temel çap db", "Base dia. db", gear.BaseDiameter),
+                Measure("Normal adım p", "Normal pitch p", gear.Pitch),
+                Measure("Alın adımı pt", "Transverse pitch pt", gear.TransversePitch),
+                $"{T("Normal açı", "Normal angle")}  {N(gear.NormalPressureAngle)}°",
+                $"{T("Alın açısı", "Transverse angle")}  {N(gear.TransversePressureAngle)}°"
+            };
+            if (gear.HelixAngle != 0)
+                measures.Add($"{T("Helis açısı", "Helix angle")}  {N(gear.HelixAngle)}°");
+            if (gear.Type == GearType.Bevel)
+                measures.Add($"{T("Bölüm konisi açısı", "Pitch cone angle")}  {N(gear.BevelPitchAngle)}°");
+            if (gear.Width > 0)
+                measures.Add(Measure("Diş genişliği", "Face width", gear.Width));
+            if (gear.PipeDiameter > 0)
+                measures.Add(Measure("Boru dış çapı", "Pipe outer dia.", gear.PipeDiameter));
+            if (gear.Bore > 0)
+                measures.Add(Measure("Mil deliği çapı", "Bore dia.", gear.Bore));
+            if (gear.KeywayWidth > 0 && gear.KeywayDepth > 0)
+                measures.Add($"{T("Kama yuvası", "Keyway")}  {N(gear.KeywayWidth)} × {N(gear.KeywayDepth)} mm");
+            txtTechData.Text = string.Join("\n", measures);
+        }
+        RenderPreview();
+    }
+
+    private void Copy_Click(object sender, RoutedEventArgs e)
+    {
+        if (previewGear is null) return;
+        var text = (sender as Button)?.Tag switch
+        {
+            "X" => txtEquationX.Text,
+            "Y" => txtEquationY.Text,
+            _ => $"X(t) = {txtEquationX.Text}\nY(t) = {txtEquationY.Text}\n{txtRange.Text}"
+        };
+        try
+        {
+            Clipboard.SetText(text);
+            lblActionStatus.Text = T("Panoya kopyalandı.", "Copied to clipboard.");
+        }
+        catch (ExternalException)
+        {
+            lblActionStatus.Text = T("Panoya erişilemedi.", "The clipboard is unavailable.");
+        }
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (previewGear?.SpurProfile is null) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = T("Dişli dış hattını DXF olarak kaydet", "Save gear outline as DXF"),
+            DefaultExt = ".dxf",
+            Filter = "DXF (*.dxf)|*.dxf",
+            FileName = $"spur-z{previewGear.Teeth}.dxf"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            SpurDxf.Write(dialog.FileName, previewGear);
+            lblActionStatus.Text = T("Dış hat DXF olarak kaydedildi.", "Outline saved as DXF.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            lblActionStatus.Text = T("DXF kaydedilemedi. ", "Could not save the DXF. ") + ex.Message;
+        }
+    }
+
+    private void Compare_Click(object sender, RoutedEventArgs e)
+    {
+        if (previewInput is not GearInput gear) return;
+        WorkshopPane.CompareCurrentGear(gear);
+        OpenWorkshop(true);
+    }
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => SetZoom(zoom / 1.25);
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) => SetZoom(zoom * 1.25);
+    private void ZoomFit_Click(object sender, RoutedEventArgs e) => SetZoom(1);
+    private void Circles_Changed(object sender, RoutedEventArgs e) { if (!initializing) RenderPreview(); }
+    private void GearCanvas_SizeChanged(object sender, SizeChangedEventArgs e) { if (!initializing) RenderPreview(); }
+
+    private void GearCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (previewGear is null) return;
+        SetZoom(e.Delta > 0 ? zoom * 1.25 : zoom / 1.25);
+        e.Handled = true;
+    }
+
+    private void SetZoom(double value)
+    {
+        zoom = Math.Clamp(value, 0.5, 4);
+        RenderPreview();
+    }
+
+    private void RenderPreview()
+    {
+        var canvas = GearCanvas;
+        canvas.Children.Clear();
+        double width = canvas.ActualWidth, height = canvas.ActualHeight;
+        lblPreview.Visibility = previewGear == null ? Visibility.Visible : Visibility.Collapsed;
+        circleLegend.Visibility = previewGear != null && chkCircles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        lblZoom.Text = previewGear != null ? $"{zoom:P0}" : "";
+        if (width <= 0 || height <= 0) return;
+
+        for (double x = (width / 2) % 24; x < width; x += 24)
+            DrawLine(x, 0, x, height, "GridBrush");
+        for (double y = (height / 2) % 24; y < height; y += 24)
+            DrawLine(0, y, width, y, "GridBrush");
+        var gear = previewGear;
+        if (gear is null) return;
+
+        double cx = width / 2, cy = height / 2;
+        bool internalGear = gear.Type == GearType.Internal;
+        double envelope = internalGear ? Math.Max(gear.PipeDiameter, gear.RootDiameter + (gear.PipeDiameter <= 0 ? 4 * gear.Module : 0))
+            : gear.OuterDiameter;
+        double scale = Math.Min(width, height) * .77 / envelope * zoom;
+        Point View(GearPoint p) => new(cx + p.X * scale, cy - p.Y * scale);
+
+        Geometry shape;
+        if (gear.SpurProfile is { } spur)
+        {
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+            {
+                context.BeginFigure(View(spur.Outline[0]), true, true);
+                for (int i = 1; i < spur.Outline.Count; i++)
+                    context.LineTo(View(spur.Outline[i]), true, false);
+            }
+            geometry.Freeze();
+            shape = geometry;
+        }
+        else
+        {
+            shape = BuildSchematic(gear, cx, cy, scale);
+        }
+
+        if (internalGear)
+        {
+            var outerRim = new EllipseGeometry(new Point(cx, cy), envelope * scale / 2, envelope * scale / 2);
+            shape = new CombinedGeometry(GeometryCombineMode.Exclude, outerRim, shape);
+        }
+        else if (gear.Bore > 0)
+        {
+            double boreRadius = gear.Bore * scale / 2;
+            Geometry hole = new EllipseGeometry(new Point(cx, cy), boreRadius, boreRadius);
+            if (gear.KeywayWidth > 0 && gear.KeywayDepth > 0)
+            {
+                double keyWidth = gear.KeywayWidth * scale;
+                double keyDepth = gear.KeywayDepth * scale;
+                double keyBase = Math.Sqrt(Math.Max(0, boreRadius * boreRadius - keyWidth * keyWidth / 4));
+                var keyway = new RectangleGeometry(new Rect(cx - keyWidth / 2, cy - boreRadius - keyDepth, keyWidth,
+                    boreRadius + keyDepth - keyBase + .3));
+                hole = new CombinedGeometry(GeometryCombineMode.Union, hole, keyway);
+            }
+            shape = new CombinedGeometry(GeometryCombineMode.Exclude, shape, hole);
+        }
+
+        if (gear.HelixAngle != 0)
+        {
+            var shadow = shape.Clone();
+            shadow.Transform = new TranslateTransform(Math.CopySign(4, gear.HelixAngle), 4);
+            canvas.Children.Add(new Path
+            {
+                Data = shadow, Stroke = BrushFor("ProfileShadowBrush"), Fill = BrushFor("ProfileShadowBrush"),
+                StrokeThickness = 1.2, IsHitTestVisible = false
+            });
+        }
+        canvas.Children.Add(new Path
+        {
+            Data = shape, Stroke = BrushFor("ProfileStrokeBrush"), Fill = BrushFor("ProfileFillBrush"),
+            StrokeThickness = 1.5, IsHitTestVisible = false
+        });
+
+        if (chkCircles.IsChecked == true)
+        {
+            DrawCircle(cx, cy, gear.PitchDiameter * scale, "PitchCircleBrush", new DoubleCollection { 8, 4 });
+            DrawCircle(cx, cy, gear.OuterDiameter * scale, "TipCircleBrush", new DoubleCollection { 9, 5, 2, 5 });
+            DrawCircle(cx, cy, gear.RootDiameter * scale, "RootCircleBrush", new DoubleCollection { 2, 4 });
+            DrawCircle(cx, cy, gear.BaseDiameter * scale, "BaseCircleBrush", new DoubleCollection { 3, 4 });
+        }
+        DrawLine(cx - 10, cy, cx + 10, cy, "RootCircleBrush");
+        DrawLine(cx, cy - 10, cx, cy + 10, "RootCircleBrush");
+
+        double targetScaleLength = Math.Min(width / 4, 96) / scale;
+        if (!double.IsFinite(targetScaleLength) || targetScaleLength <= 0) return;
+        var increment = Math.Pow(10, Math.Floor(Math.Log10(targetScaleLength)));
+        double scaleLength = (targetScaleLength / increment) switch { >= 5 => increment * 5, >= 2 => increment * 2, _ => increment };
+        double scalePixels = scaleLength * scale;
+        double scaleY = height - 16;
+        DrawLine(14, scaleY, 14 + scalePixels, scaleY, "TextBrush");
+        DrawLine(14, scaleY - 3, 14, scaleY + 3, "TextBrush");
+        DrawLine(14 + scalePixels, scaleY - 3, 14 + scalePixels, scaleY + 3, "TextBrush");
+        var label = new TextBlock { Text = $"{N(scaleLength)} mm", Foreground = BrushFor("TextBrush"), FontFamily = new FontFamily("Consolas"), FontSize = 11 };
+        Canvas.SetLeft(label, 14);
+        Canvas.SetTop(label, scaleY - 19);
+        canvas.Children.Add(label);
+    }
+
+    private static Geometry BuildSchematic(GearData gear, double cx, double cy, double scale)
+    {
+        int teeth = (int)gear.Teeth;
+        double root = gear.RootDiameter * scale / 2;
+        double tip = gear.OuterDiameter * scale / 2;
+        double pitch = Math.Tau / teeth;
+        Point At(double angle, double radius) => new(cx + radius * Math.Cos(angle), cy - radius * Math.Sin(angle));
+
+        var outline = new StreamGeometry();
+        using (var context = outline.Open())
+        {
+            context.BeginFigure(At(-pitch / 4, root), true, true);
+            for (int tooth = 0; tooth < teeth; tooth++)
+            {
+                double angle = tooth * pitch;
+                if (tooth > 0) context.LineTo(At(angle - pitch / 4, root), true, false);
+                context.LineTo(At(angle - pitch / 10, tip), true, false);
+                context.LineTo(At(angle + pitch / 10, tip), true, false);
+                context.LineTo(At(angle + pitch / 4, root), true, false);
             }
         }
+        outline.Freeze();
+        return outline;
+    }
 
-        private void cmbGearType_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void DrawLine(double x1, double y1, double x2, double y2, string brushKey) =>
+        GearCanvas.Children.Add(new Line
         {
-            if (!IsLoaded) return;
-            int idx = cmbGearType.SelectedIndex;
+            X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = BrushFor(brushKey),
+            StrokeThickness = 1, IsHitTestVisible = false
+        });
 
-            // Düz dişli (idx=0) hariç Helisel(1), İç(2) ve Konik(3) için Helis Açısı kutusunu açar.
-            bool needsHelix = (idx == 1 || idx == 2 || idx == 3);
-            if (panelHelix != null) panelHelix.Visibility = needsHelix ? Visibility.Visible : Visibility.Collapsed;
-            if (!needsHelix && txtHelixAngle != null) txtHelixAngle.Clear();
-
-            if (panelPipe != null) panelPipe.Visibility = (idx == 2) ? Visibility.Visible : Visibility.Collapsed;
-            if (panelShaft != null) panelShaft.Visibility = (idx == 2) ? Visibility.Collapsed : Visibility.Visible;
-        }
-
-        private void cmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void DrawCircle(double cx, double cy, double diameter, string brushKey, DoubleCollection dash)
+    {
+        var circle = new Ellipse
         {
-            if (!IsLoaded) return;
-            bool isTR = cmbLanguage.SelectedIndex == 1;
-
-            lblMainTitle.Text = isTR ? "TEK DİŞLİ" : "SINGLE GEAR";
-            lblGearType.Text = isTR ? "Dişli Tipi Seçimi" : "Gear Type Selection";
-            lblBasicParams.Text = isTR ? "TEMEL PARAMETRELER" : "BASIC PARAMETERS";
-            lblModule.Text = isTR ? "Modül" : "Module";
-            lblTeeth.Text = isTR ? "Diş Sayısı" : "Teeth Count";
-            if (lblHelixAngle != null) lblHelixAngle.Text = isTR ? "Helis Açısı (β)°" : "Helix Angle (β)°";
-            lblWidth.Text = isTR ? "Genişlik (B) mm" : "Face Width (B) mm";
-
-            lblPipeDetails.Text = isTR ? "DIŞ ÇEPER DETAYLARI" : "EXTERNAL PIPE DETAILS";
-            lblPipeDia.Text = isTR ? "Boru Dış Çapı (Ø)" : "Pipe Outer Diameter (Ø)";
-
-            lblShaftDetails.Text = isTR ? "MİL VE KAMA DETAYLARI" : "SHAFT & KEYWAY DETAILS";
-            lblBore.Text = isTR ? "Mil Deliği Çapı (Ø)" : "Bore Diameter (Ø)";
-            lblKeyWidth.Text = isTR ? "Kama Genişliği" : "Keyway Width";
-            lblKeyDepth.Text = isTR ? "Kama Derinliği" : "Keyway Depth";
-
-            cbiGearSpur.Content = isTR ? "Düz Dişli" : "Spur Gear";
-            cbiGearHelical.Content = isTR ? "Helisel Dişli" : "Helical Gear";
-            cbiGearInternal.Content = isTR ? "İç Dişli" : "Internal Gear";
-            cbiGearBevel.Content = isTR ? "Konik Dişli" : "Bevel Gear";
-
-            btnGenerate.Content = isTR ? "HESAPLA VE ÇİZ" : "GENERATE & DRAW";
-            txtTechData.Text = isTR ? "--- HESAPLAMA SONUÇLARI ---\nSonuçlar bekleniyor..." : "--- CALCULATION RESULTS ---\nWaiting for results...";
-            lblPreview.Text = isTR ? "CANLI ÖN İZLEME" : "LIVE PREVIEW";
-            UpdateThemeLabel();
-        }
-
-        private void btnClear_Click(object sender, RoutedEventArgs e)
-        {
-            txtModule.Clear(); txtTeeth.Clear();
-            if (txtHelixAngle != null) txtHelixAngle.Clear();
-            txtWidth.Clear(); txtPipeDia.Clear(); txtBore.Clear(); txtKeyWidth.Clear(); txtKeyDepth.Clear();
-            previewGear = null;
-            RenderPreview(previewGear);
-            txtTechData.Text = cmbLanguage.SelectedIndex == 1 ? "--- HESAPLAMA SONUÇLARI ---\nEkran temizlendi." : "--- CALCULATION RESULTS ---\nScreen cleared.";
-        }
-
-        private void btnGenerate_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                double m = SafeParse(txtModule.Text);
-                double z = SafeParse(txtTeeth.Text);
-                double b = SafeParse(txtWidth.Text);
-                double bore = SafeParse(txtBore.Text);
-                double kw = SafeParse(txtKeyWidth.Text);
-                double kd = SafeParse(txtKeyDepth.Text);
-                double pipeDia = SafeParse(txtPipeDia.Text);
-                double beta = panelHelix.Visibility == Visibility.Visible ? SafeParse(txtHelixAngle.Text) : 0;
-
-                string type = (cmbGearType.SelectedItem as ComboBoxItem)?.Content.ToString() ?? "Spur Gear";
-
-                GearData result = GearEngine.Calculate(m, z, b, bore, kw, kd, beta, pipeDia, type);
-
-                bool isTR = cmbLanguage.SelectedIndex == 1;
-                string report = isTR ? "=== GELİŞMİŞ TASARIM RAPORU ===\n\n[ GİRİLEN DEĞERLER ]\n" : "=== ADVANCED DESIGN REPORT ===\n\n[ INPUT VALUES ]\n";
-
-                if (isTR)
-                {
-                    report += $"Modül (m): {result.Module}  |  Diş Sayısı (z): {result.Teeth}\n";
-                    report += $"Adım (p): {result.Pitch:F2} mm\n"; // Adım eklendi
-                    if (result.HelixAngle > 0) report += $"Helis Açısı (β): {result.HelixAngle}°\n";
-                    if (result.Width > 0) report += $"Genişlik (B): {result.Width} mm\n";
-                    if (result.PipeDiameter > 0) report += $"Dış Boru Çapı: {result.PipeDiameter} mm\n";
-                    if (result.Bore > 0) report += $"Mil Deliği (Ø): {result.Bore} mm  |  Kama: {result.KeywayWidth}x{result.KeywayDepth} mm\n";
-
-                    report += "\n[ HESAPLANAN ÇAPLAR ]\n";
-                    report += $"Bölüm Dairesi Çapı (d) : {result.PitchDiameter:F2} mm\n";
-                    report += $"Dış Çap (da)           : {result.OuterDiameter:F2} mm\n";
-                    report += $"Taban Çapı (df)        : {result.RootDiameter:F2} mm\n";
-                    report += $"Temel Daire Çapı (db)  : {result.BaseDiameter:F2} mm\n\n";
-
-                    report += "[ SOLIDWORKS EVOLVENT DENKLEMLERİ ]\n";
-                    report += $"{result.SwEquationX}\n{result.SwEquationY}\n";
-                }
-                else
-                {
-                    report += $"Module (m): {result.Module}  |  Teeth (z): {result.Teeth}\n";
-                    report += $"Pitch (p): {result.Pitch:F2} mm\n"; // Pitch eklendi
-                    if (result.HelixAngle > 0) report += $"Helix Angle (β): {result.HelixAngle}°\n";
-                    if (result.Width > 0) report += $"Width (B): {result.Width} mm\n";
-                    if (result.PipeDiameter > 0) report += $"Pipe Outer Dia: {result.PipeDiameter} mm\n";
-                    if (result.Bore > 0) report += $"Bore Dia (Ø): {result.Bore} mm  |  Keyway: {result.KeywayWidth}x{result.KeywayDepth} mm\n";
-
-                    report += "\n[ CALCULATED DIAMETERS ]\n";
-                    report += $"Pitch Dia (d) : {result.PitchDiameter:F2} mm\n";
-                    report += $"Outer Dia (da): {result.OuterDiameter:F2} mm\n";
-                    report += $"Root Dia (df) : {result.RootDiameter:F2} mm\n";
-                    report += $"Base Dia (db) : {result.BaseDiameter:F2} mm\n\n";
-
-                    report += "[ SOLIDWORKS INVOLUTE EQUATIONS ]\n";
-                    report += $"{result.SwEquationX}\n{result.SwEquationY}\n";
-                }
-                RenderPreview(result);
-                previewGear = result;
-                txtTechData.Text = report;
-            }
-            catch (Exception)
-            {
-                MessageBox.Show(cmbLanguage.SelectedIndex == 1 ? "Lütfen geçerli sayılar girin!" : "Please enter valid numbers!", "Hata / Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        private void GearCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
-        {
-            RenderPreview(previewGear);
-        }
-
-        private void RenderPreview(GearData? gear)
-        {
-            GearCanvas.Children.Clear();
-            if (gear != null) DrawGear(gear);
-            lblPreview.Visibility = gear == null ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        private void DrawGear(GearData gear)
-        {
-            double centerX = GearCanvas.ActualWidth / 2.0;
-            double centerY = GearCanvas.ActualHeight / 2.0;
-            if (centerX == 0 || centerY == 0) return;
-
-            bool isInternal = gear.GearType.Contains("Internal") || gear.GearType.Contains("İç");
-
-            bool isTypeHelical = gear.GearType.Contains("Helical") || gear.GearType.Contains("Helisel") || gear.GearType.Contains("Spiral") || gear.GearType.Contains("Bevel") || gear.GearType.Contains("Konik");
-            bool isHelical = isTypeHelical && gear.HelixAngle > 0;
-
-            double pipeDia = gear.PipeDiameter;
-
-            double maxDim = gear.OuterDiameter;
-            if (isInternal) maxDim = pipeDia > gear.RootDiameter ? pipeDia : gear.RootDiameter + 20;
-            if (maxDim <= 0) maxDim = 100;
-
-            double scale = (Math.Min(GearCanvas.ActualWidth, GearCanvas.ActualHeight) * 0.85) / maxDim;
-
-            if (isHelical)
-            {
-                DrawShape(gear, centerX, centerY, scale, true, isInternal, pipeDia, gear.HelixAngle);
-            }
-
-            DrawShape(gear, centerX, centerY, scale, false, isInternal, pipeDia, gear.HelixAngle);
-
-            Line hLine = new Line { X1 = centerX - 15, Y1 = centerY, X2 = centerX + 15, Y2 = centerY, Stroke = Brushes.Red, StrokeThickness = 1 };
-            Line vLine = new Line { X1 = centerX, Y1 = centerY - 15, X2 = centerX, Y2 = centerY + 15, Stroke = Brushes.Red, StrokeThickness = 1 };
-            GearCanvas.Children.Add(hLine);
-            GearCanvas.Children.Add(vLine);
-        }
-
-        private void DrawShape(GearData gear, double cx, double cy, double scale, bool isShadow, bool isInternal, double pipeDia, double beta)
-        {
-            int z = (int)Math.Floor(gear.Teeth);
-            if (z < 3) return;
-
-            double angleStep = 2 * Math.PI / z;
-            double rRoot = (gear.RootDiameter / 2.0) * scale;
-            double rTip = (gear.OuterDiameter / 2.0) * scale;
-
-            PathGeometry profile = new PathGeometry();
-            PathFigure fig = new PathFigure { IsClosed = true };
-
-            double rotationOffset = isShadow ? (beta * 0.005) : 0;
-            double offsetX = isShadow ? 4 : 0;
-            double offsetY = isShadow ? 4 : 0;
-
-            for (int i = 0; i < z; i++)
-            {
-                double a = (i * angleStep) + rotationOffset;
-                double rootAngle1 = a - (angleStep * 0.25);
-                double tipAngle1 = a - (angleStep * 0.10);
-                double tipAngle2 = a + (angleStep * 0.10);
-                double rootAngle2 = a + (angleStep * 0.25);
-
-                Point p1 = new Point(cx + offsetX + rRoot * Math.Cos(rootAngle1), cy + offsetY + rRoot * Math.Sin(rootAngle1));
-                Point p2 = new Point(cx + offsetX + rTip * Math.Cos(tipAngle1), cy + offsetY + rTip * Math.Sin(tipAngle1));
-                Point p3 = new Point(cx + offsetX + rTip * Math.Cos(tipAngle2), cy + offsetY + rTip * Math.Sin(tipAngle2));
-                Point p4 = new Point(cx + offsetX + rRoot * Math.Cos(rootAngle2), cy + offsetY + rRoot * Math.Sin(rootAngle2));
-
-                if (i == 0) fig.StartPoint = p1;
-                else fig.Segments.Add(new LineSegment(p1, true));
-
-                fig.Segments.Add(new LineSegment(p2, true));
-                fig.Segments.Add(new LineSegment(p3, true));
-                fig.Segments.Add(new LineSegment(p4, true));
-            }
-            profile.Figures.Add(fig);
-
-            Geometry finalShape = profile;
-
-            if (isInternal)
-            {
-                double rPipe = (pipeDia / 2.0) * scale;
-                if (rPipe <= rRoot) rPipe = rRoot + (10 * scale);
-
-                Geometry pipeGeo = new EllipseGeometry(new Point(cx + offsetX, cy + offsetY), rPipe, rPipe);
-                finalShape = new CombinedGeometry(GeometryCombineMode.Exclude, pipeGeo, profile);
-            }
-            else if (gear.Bore > 0 && !isShadow)
-            {
-                double rBore = (gear.Bore / 2.0) * scale;
-                Geometry boreGeo = new EllipseGeometry(new Point(cx, cy), rBore, rBore);
-
-                if (gear.KeywayWidth > 0 && gear.KeywayDepth > 0)
-                {
-                    double kw = gear.KeywayWidth * scale;
-                    double kd = gear.KeywayDepth * scale;
-                    Rect kwRect = new Rect(cx - (kw / 2.0), cy - rBore - kd, kw, kd + 5);
-                    boreGeo = new CombinedGeometry(GeometryCombineMode.Union, boreGeo, new RectangleGeometry(kwRect));
-                }
-                finalShape = new CombinedGeometry(GeometryCombineMode.Exclude, profile, boreGeo);
-            }
-
-            Path path = new Path { Data = finalShape };
-
-            if (isShadow)
-            {
-                path.Fill = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
-            }
-            else
-            {
-                path.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3498DB"));
-                path.SetResourceReference(Shape.StrokeProperty, "ProfileStrokeBrush");
-                path.StrokeThickness = 1.5;
-                path.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 15, ShadowDepth = 5, Opacity = 0.6 };
-            }
-
-            GearCanvas.Children.Add(path);
-        }
+            Width = diameter, Height = diameter, Stroke = BrushFor(brushKey), StrokeThickness = 1,
+            StrokeDashArray = dash, IsHitTestVisible = false
+        };
+        Canvas.SetLeft(circle, cx - diameter / 2);
+        Canvas.SetTop(circle, cy - diameter / 2);
+        GearCanvas.Children.Add(circle);
     }
 }

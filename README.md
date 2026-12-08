@@ -24,7 +24,13 @@ Web hesabı, profil kaydırmasız ve standart tam diş yüksekliğine sahip dı�
 
 ## Windows ve SOLIDWORKS
 
-C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Konik dişli hesabı 45° koni açısı varsayar. Önizleme, kesici takım geometrisini temsil etmez.
+C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Yayımlanan 3.1.1 sürümünün konik dişli hesabı 45° koni açısı varsayar.
+
+### Windows 3.2.0 çalışma kopyası
+
+- **Tek Dişli** ekranında basınç açısını, helis açısını veya konik dişlinin bölüm konisi açısını girin. Önizlemede ölçeği ve referans dairelerini açarak çapları inceleyin.
+- **SOLIDWORKS** panelinden X/Y ifadelerini kopyalayın. Dış düz dişlide T1/T2 aralığı ve yanağı yerleştirme açısı da bulunur. **DXF dışa aktar** milimetre birimli, kapalı dış düz dişli konturu üretir. Kontur, kesici takım kök radyüsü, mil deliği ve kama yuvası için ayrı modelleme gerektiren bir CAD referansıdır.
+- **Atölye Araçları** üzerinden ölçülen dış çap ve diş sayısından modül adaylarını bulun, hedef ölçü ve toleranslara göre dişli çifti seçin ve iki yerel `.gearjob` kaydını karşılaştırın.
 
 Mevcut [v3.0.0 Windows x64 ZIP paketini](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.0.0/GearCalculator-v3.0.0-win-x64.zip) kullanıyorsanız paketin tamamını çıkarıp içindeki GearCalculator.exe dosyasını açın.
 

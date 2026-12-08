@@ -1,0 +1,206 @@
+<UserControl x:Class="GearCalculator.WorkshopControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource TextBrush}">
+    <UserControl.Resources>
+        <Style x:Key="WorkshopCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="17"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="WorkshopTitle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="19"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="WorkshopHint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style TargetType="Label">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Padding" Value="0,4,0,2"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Margin" Value="0,0,0,5"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="Margin" Value="0,5,6,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource WindowBrush}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="ColumnHeaderStyle">
+                <Setter.Value>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Setter Property="Padding" Value="6"/>
+                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabSurface" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1,1,1,0" Background="{TemplateBinding Background}"
+                                CornerRadius="6,6,0,0">
+                            <ContentPresenter ContentSource="Header" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource PanelBrush}"/>
+                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <TabControl x:Name="WorkshopTabs" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="10">
+        <TabItem x:Name="MeasureTab" Header="Ölçüden Tanı">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Border Style="{StaticResource WorkshopCard}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource WorkshopTitle}" Tag="MeasureTitle"/>
+                            <TextBlock Style="{StaticResource WorkshopHint}" Tag="MeasureHint"/>
+                            <Label Tag="Teeth" Target="{Binding ElementName=MeasureTeeth}"/><TextBox x:Name="MeasureTeeth" Text="20"/>
+                            <Label Tag="Diameter" Target="{Binding ElementName=MeasureDiameter}"/><TextBox x:Name="MeasureDiameter" Text="44"/>
+                            <Label Tag="MeasurementTolerance" Target="{Binding ElementName=MeasureTolerance}"/><TextBox x:Name="MeasureTolerance" Text="0.1"/>
+                            <Label Tag="PressureAngle" Target="{Binding ElementName=MeasureAngle}"/><TextBox x:Name="MeasureAngle" Text="20"/>
+                            <Button Tag="FindModules" Click="Measure_Click" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="MeasureError" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+                <Border Grid.Column="2" Style="{StaticResource WorkshopCard}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Tag="ModuleResults" Style="{StaticResource WorkshopTitle}"/>
+                        <TextBlock DockPanel.Dock="Top" x:Name="MeasureSummary" Style="{StaticResource WorkshopHint}"/>
+                        <WrapPanel DockPanel.Dock="Bottom">
+                            <Button x:Name="MeasureImport" Tag="ImportGear" Click="MeasureImport_Click" IsEnabled="False"/>
+                            <Button x:Name="MeasureSave" Tag="SaveJob" Click="MeasureSave_Click" IsEnabled="False"/>
+                        </WrapPanel>
+                        <DataGrid x:Name="ModuleGrid" SelectionChanged="ModuleSelectionChanged"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </TabItem>
+        <TabItem x:Name="PlanTab" Header="Çift Seç">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Border Style="{StaticResource WorkshopCard}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource WorkshopTitle}" Tag="PlanTitle"/>
+                            <Label Tag="GearType" Target="{Binding ElementName=PlanKind}"/>
+                            <ComboBox x:Name="PlanKind" SelectedIndex="0" SelectionChanged="PlanKindChanged"
+                                      Style="{DynamicResource ThemedComboBoxStyle}" ItemContainerStyle="{DynamicResource ThemedComboBoxItemStyle}"/>
+                            <TextBlock x:Name="PlanHint" Style="{StaticResource WorkshopHint}" Margin="0,6,0,5"/>
+                            <UniformGrid Columns="2">
+                                <StackPanel Margin="0,0,6,0"><Label x:Name="ModuleLabel" Tag="Module" Target="{Binding ElementName=PlanModule}"/><TextBox x:Name="PlanModule" Text="2"/></StackPanel>
+                                <StackPanel><Label Tag="PressureAngle" Target="{Binding ElementName=PlanAngle}"/><TextBox x:Name="PlanAngle" Text="20"/></StackPanel>
+                                <StackPanel Margin="0,0,6,0"><Label x:Name="DistanceLabel" Tag="CenterDistance" Target="{Binding ElementName=PlanDistance}"/><TextBox x:Name="PlanDistance" Text="60"/></StackPanel>
+                                <StackPanel><Label Tag="DistanceTolerance" Target="{Binding ElementName=PlanDistanceTolerance}"/><TextBox x:Name="PlanDistanceTolerance" Text="0.1"/></StackPanel>
+                                <StackPanel Margin="0,0,6,0"><Label Tag="Ratio" Target="{Binding ElementName=PlanRatio}"/><TextBox x:Name="PlanRatio" Text="2"/></StackPanel>
+                                <StackPanel><Label Tag="RatioTolerance" Target="{Binding ElementName=PlanRatioTolerance}"/><TextBox x:Name="PlanRatioTolerance" Text="0.02"/></StackPanel>
+                                <StackPanel Margin="0,0,6,0"><Label Tag="MinTeeth" Target="{Binding ElementName=PlanMin}"/><TextBox x:Name="PlanMin" Text="17"/></StackPanel>
+                                <StackPanel><Label Tag="MaxTeeth" Target="{Binding ElementName=PlanMax}"/><TextBox x:Name="PlanMax" Text="100"/></StackPanel>
+                            </UniformGrid>
+                            <StackPanel x:Name="ArrangementPanel" Visibility="Collapsed">
+                                <Label x:Name="ArrangementLabel" Target="{Binding ElementName=PlanArrangementAngle}"/>
+                                <TextBox x:Name="PlanArrangementAngle" Text="25"/>
+                                <CheckBox x:Name="PinionRight" Tag="PinionRight" IsChecked="True" Foreground="{DynamicResource TextBrush}"/>
+                            </StackPanel>
+                            <Button Tag="FindPairs" Click="Plan_Click" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="PlanError" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+                <Border Grid.Column="2" Style="{StaticResource WorkshopCard}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Tag="PairResults" Style="{StaticResource WorkshopTitle}"/>
+                        <TextBlock DockPanel.Dock="Top" x:Name="PlanSummary" Style="{StaticResource WorkshopHint}"/>
+                        <StackPanel DockPanel.Dock="Bottom">
+                            <TextBlock x:Name="PairDetails" Margin="0,6,0,0"/>
+                            <WrapPanel>
+                                <Button x:Name="PairImport1" Tag="ImportPinion" Click="PairImport1_Click" IsEnabled="False"/>
+                                <Button x:Name="PairImport2" Tag="ImportGear2" Click="PairImport2_Click" IsEnabled="False"/>
+                                <Button x:Name="PairSave" Tag="SaveJob" Click="PairSave_Click" IsEnabled="False"/>
+                            </WrapPanel>
+                        </StackPanel>
+                        <DataGrid x:Name="PairGrid" SelectionChanged="PairSelectionChanged"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </TabItem>
+        <TabItem x:Name="CompareTab" Header="Kayıtları Karşılaştır">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource WorkshopCard}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource WorkshopTitle}" Tag="CompareTitle"/>
+                        <TextBlock Style="{StaticResource WorkshopHint}" Tag="CompareHint"/>
+                        <Button Tag="OpenA" Click="OpenA_Click" HorizontalAlignment="Left"/>
+                        <TextBlock x:Name="JobAName" Margin="0,5,0,6"/>
+                        <Button Tag="OpenB" Click="OpenB_Click" HorizontalAlignment="Left"/>
+                        <TextBlock x:Name="JobBName" Margin="0,5,0,10"/>
+                        <WrapPanel>
+                            <Button x:Name="JobAImport" Tag="ImportA" Click="ImportA_Click" IsEnabled="False"/>
+                            <Button x:Name="JobBImport" Tag="ImportB" Click="ImportB_Click" IsEnabled="False"/>
+                            <Button x:Name="JobA2Import" Tag="ImportA2" Click="ImportA2_Click" Visibility="Collapsed"/>
+                            <Button x:Name="JobB2Import" Tag="ImportB2" Click="ImportB2_Click" Visibility="Collapsed"/>
+                            <Button x:Name="CurrentSave" Tag="SaveCurrent" Click="SaveCurrent_Click" IsEnabled="False"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="CompareError" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource WorkshopCard}">
+                    <DockPanel>
+                        <TextBlock Tag="CompareResults" DockPanel.Dock="Top" Style="{StaticResource WorkshopTitle}"/>
+                        <TextBlock x:Name="CompareSummary" DockPanel.Dock="Top" Style="{StaticResource WorkshopHint}"/>
+                        <DataGrid x:Name="CompareGrid"/>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </TabItem>
+    </TabControl>
+</UserControl>
