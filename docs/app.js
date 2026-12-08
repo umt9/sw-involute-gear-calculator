@@ -27,6 +27,13 @@ const fields = [
 ];
 
 const displayNumber = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
+const workshopNumber = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 6 });
+// Keep the preferred and secondary list aligned with Windows WorkshopEngine.
+const metricModules = [
+  0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7,
+  0.75, 0.8, 0.9, 1, 1.125, 1.25, 1.375, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5,
+  4, 4.5, 5, 5.5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 40, 45, 50,
+];
 const csvNumber = new Intl.NumberFormat("tr-TR", {
   useGrouping: false,
   maximumSignificantDigits: 12,
@@ -37,6 +44,147 @@ function parseDecimal(value) {
   return /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(normalized)
     ? Number(normalized.replace(",", "."))
     : NaN;
+}
+
+function measureGear(teeth, diameter, tolerance) {
+  return metricModules.map((module) => {
+    const expectedDiameter = module * (teeth + 2);
+    const error = expectedDiameter - diameter;
+    return {
+      module, expectedDiameter, error,
+      withinTolerance: Math.abs(error) <= tolerance + diameter * 1e-12,
+    };
+  }).sort((a, b) => Math.abs(a.error) - Math.abs(b.error)).slice(0, 8);
+}
+
+function createGearJob({ module, teeth1, teeth2, angle, diameter, tolerance }) {
+  const validTeeth = (teeth) => Number.isInteger(teeth) && teeth >= 3 && teeth <= 2000;
+  if (!(module >= 0.000001 && module <= 10000 && validTeeth(teeth1) &&
+        angle > 0 && angle < 45)) {
+    return null;
+  }
+  const job = { Version: 1, Kind: "ExternalSpur", Module: module, Teeth1: teeth1, PressureAngle: angle };
+  if (teeth2 !== undefined) {
+    if (!validTeeth(teeth2)) return null;
+    job.Teeth2 = teeth2;
+  } else {
+    if (!(diameter > 0 && diameter <= 1000000 && tolerance >= 0 && tolerance <= 1000000)) {
+      return null;
+    }
+    job.MeasuredDiameter = diameter;
+    job.MeasurementTolerance = tolerance;
+  }
+  return JSON.stringify(job, null, 2) + "\n";
+}
+
+function downloadFile(document, contents, type, name) {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function saveGearJob(document, contents) {
+  if (!contents) return;
+  if (typeof window.AndroidGearFiles?.saveGearJob === "function") {
+    window.AndroidGearFiles.saveGearJob(contents);
+  } else {
+    downloadFile(document, contents, "application/octet-stream", "disli-atolyesi.gearjob");
+  }
+}
+
+function setupNavigation(document) {
+  const links = document.querySelectorAll(".tool-nav a");
+  const pages = document.querySelectorAll(".tool-page");
+  const updatePage = () => {
+    const id = window.location.hash === "#measure" ? "measure" : "pair";
+    for (const page of pages) page.hidden = page.id !== id;
+    for (const link of links) {
+      if (link.hash === "#" + id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  };
+  updatePage();
+  window.addEventListener("hashchange", updatePage);
+}
+
+function setupMeasurement(document) {
+  const form = document.querySelector("#measure-form");
+  const inputs = ["measured-diameter", "measured-teeth", "measurement-tolerance", "measured-angle"]
+    .map((id) => document.getElementById(id));
+  const error = document.querySelector("#measure-error");
+  const summary = document.querySelector("#measure-summary");
+  const table = document.querySelector("#module-options");
+  const rows = document.querySelector("#module-candidates");
+  const save = document.querySelector("#download-measure-job");
+  const status = document.querySelector("#measure-job-status");
+  let job = null;
+
+  function clear() {
+    job = null;
+    save.disabled = true;
+    table.hidden = true;
+    rows.replaceChildren();
+    summary.textContent = status.textContent = error.textContent = "";
+    for (const input of inputs) input.removeAttribute("aria-invalid");
+  }
+
+  function measure() {
+    clear();
+    const [diameter, teeth, tolerance, angle] = inputs.map((input) => parseDecimal(input.value));
+    const messages = [
+      diameter > 0 && diameter <= 1000000 ? "" : "Dış çap 0 ile 1.000.000 mm arasında olmalıdır.",
+      Number.isInteger(teeth) && teeth >= 3 && teeth <= 2000 ? "" : "3 ile 2.000 arasında tam diş sayısı girin.",
+      tolerance >= 0 && tolerance <= 1000000 ? "" : "Ölçüm toleransı 0 ile 1.000.000 mm arasında olmalıdır.",
+      angle > 0 && angle < 45 ? "" : "Basınç açısı 0° ile 45° arasında olmalıdır.",
+    ];
+    const invalid = messages.findIndex(Boolean);
+    if (invalid !== -1) {
+      error.textContent = messages[invalid];
+      inputs[invalid].setAttribute("aria-invalid", "true");
+      inputs[invalid].focus();
+      return;
+    }
+    const candidates = measureGear(teeth, diameter, tolerance);
+    summary.textContent = `Ölçüden hesaplanan modül ${workshopNumber.format(diameter / (teeth + 2))} mm.`;
+    if (!candidates.some((candidate) => candidate.withinTolerance)) {
+      summary.textContent += " Listelenen adayların tamamı tolerans dışında.";
+    }
+    function select(candidate) {
+      job = createGearJob({ module: candidate.module, teeth1: teeth, angle, diameter, tolerance });
+      save.disabled = !job;
+      status.textContent = candidate.withinTolerance ? "" : "Seçili modül ölçüm toleransının dışında.";
+    }
+    for (const [index, candidate] of candidates.entries()) {
+      const row = rows.insertRow();
+      const choice = document.createElement("label");
+      choice.className = "module-choice";
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "selected-module";
+      radio.checked = index === 0;
+      radio.addEventListener("change", () => select(candidate));
+      choice.append(radio, workshopNumber.format(candidate.module) + " mm");
+      row.insertCell().append(choice);
+      row.insertCell().textContent = workshopNumber.format(candidate.expectedDiameter) + " mm";
+      row.insertCell().textContent = workshopNumber.format(candidate.error) + " mm";
+      row.insertCell().textContent = candidate.withinTolerance ? "Uygun" : "Dışında";
+    }
+    table.hidden = false;
+    select(candidates[0]);
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    measure();
+  });
+  form.addEventListener("input", clear);
+  save.addEventListener("click", () => saveGearJob(document, job));
+  measure();
 }
 
 function calculateGearPair(module, teeth1, teeth2, angle) {
@@ -160,12 +308,15 @@ function setupCalculator(document) {
   const error = document.querySelector("#form-error");
   const advisory = document.querySelector("#geometry-advisory");
   const download = document.querySelector("#download-csv");
+  const downloadPairJob = document.querySelector("#download-pair-job");
+  const pairJobStatus = document.querySelector("#pair-job-status");
   const diagram = document.querySelector("#gear-diagram");
   const graphics = document.querySelector("#diagram-gears");
   const outputs = document.querySelectorAll("[data-result]");
   const presetButtons = document.querySelectorAll("[data-preset]");
   const inputs = [moduleInput, teeth1Input, teeth2Input, angleInput];
   let result;
+  let pairJob;
 
   function update() {
     const values = inputs.map((input) => parseDecimal(input.value));
@@ -200,6 +351,11 @@ function setupCalculator(document) {
     }
     advisory.hidden = !advisoryText;
     download.disabled = !result;
+    pairJob = result ? createGearJob({ module, teeth1, teeth2, angle }) : null;
+    downloadPairJob.disabled = !pairJob;
+    pairJobStatus.textContent = result && !pairJob
+      ? "Windows kaydı için her dişli en çok 2.000 diş, basınç açısı ise 0° ile 45° arasında olmalıdır."
+      : "";
     for (const output of outputs) {
       const displayed = result ? displayNumber.format(result[output.dataset.result]) : "—";
       if (output.textContent !== displayed) {
@@ -239,24 +395,19 @@ function setupCalculator(document) {
       window.AndroidGearFiles.saveCsv(csv);
       return;
     }
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "disli-cifti.csv";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadFile(document, csv, "text/csv;charset=utf-8", "disli-cifti.csv");
   });
+  downloadPairJob.addEventListener("click", () => saveGearJob(document, pairJob));
 
   update();
 }
 
 if (typeof document !== "undefined") {
+  setupNavigation(document);
   setupCalculator(document);
+  setupMeasurement(document);
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { calculateGearPair, createCsv, parseDecimal };
+  module.exports = { calculateGearPair, createCsv, parseDecimal, measureGear, createGearJob };
 }

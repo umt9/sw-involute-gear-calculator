@@ -27,18 +27,18 @@ public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME_URL = "https://" + HOST + "/index.html";
     private static final String SOURCE_URL = "https://github.com/umt9/sw-involute-gear-calculator";
-    private static final String CSV_STATE = "pendingCsv";
-    private static final int CREATE_CSV = 1;
-    private static final int MAX_CSV_LENGTH = 16_384;
+    private static final String EXPORT_STATE = "pendingExport";
+    private static final int CREATE_EXPORT = 1;
+    private static final int MAX_EXPORT_LENGTH = 16_384;
 
     private WebView webView;
-    private String pendingCsv;
+    private String pendingExport;
 
     @Override
     protected void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         if (savedState != null) {
-            pendingCsv = savedState.getString(CSV_STATE);
+            pendingExport = savedState.getString(EXPORT_STATE);
         }
 
         int background = getColor(R.color.app_background);
@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         webView.setWebViewClient(new LocalPageClient());
-        webView.addJavascriptInterface(new CsvBridge(), "AndroidGearFiles");
+        webView.addJavascriptInterface(new ExportBridge(), "AndroidGearFiles");
 
         FrameLayout container = new FrameLayout(this);
         container.setBackgroundColor(background);
@@ -72,7 +72,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putString(CSV_STATE, pendingCsv);
+        state.putString(EXPORT_STATE, pendingExport);
     }
 
     @Override
@@ -152,53 +152,62 @@ public final class MainActivity extends Activity {
                 Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
     }
 
-    public final class CsvBridge {
+    public final class ExportBridge {
         @JavascriptInterface
         public void saveCsv(String csv) {
-            if (csv != null && csv.length() <= MAX_CSV_LENGTH) {
-                runOnUiThread(() -> promptForCsvLocation(csv));
+            save(csv, "text/csv", "disli-cifti.csv");
+        }
+
+        @JavascriptInterface
+        public void saveGearJob(String job) {
+            save(job, "application/octet-stream", "disli-atolyesi.gearjob");
+        }
+
+        private void save(String contents, String mimeType, String filename) {
+            if (contents != null && contents.length() <= MAX_EXPORT_LENGTH) {
+                runOnUiThread(() -> promptForLocation(contents, mimeType, filename));
             }
         }
     }
 
-    private void promptForCsvLocation(String csv) {
-        if (pendingCsv != null || isFinishing() || isDestroyed()) {
+    private void promptForLocation(String contents, String mimeType, String filename) {
+        if (pendingExport != null || isFinishing() || isDestroyed()) {
             return;
         }
-        pendingCsv = csv;
+        pendingExport = contents;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/csv")
-                .putExtra(Intent.EXTRA_TITLE, "disli-cifti.csv");
+                .setType(mimeType)
+                .putExtra(Intent.EXTRA_TITLE, filename);
         try {
-            startActivityForResult(intent, CREATE_CSV);
+            startActivityForResult(intent, CREATE_EXPORT);
         } catch (ActivityNotFoundException exception) {
-            pendingCsv = null;
-            showMessage("CSV için dosya seçici açılamadı.");
+            pendingExport = null;
+            showMessage("Dosya seçici açılamadı.");
         }
     }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != CREATE_CSV) {
+        if (request != CREATE_EXPORT) {
             return;
         }
-        String csv = pendingCsv;
-        pendingCsv = null;
-        if (result != RESULT_OK || data == null || data.getData() == null || csv == null) {
+        String contents = pendingExport;
+        pendingExport = null;
+        if (result != RESULT_OK || data == null || data.getData() == null || contents == null) {
             return;
         }
         try (OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
             if (output == null) {
                 throw new IOException("No output stream");
             }
-            output.write(csv.getBytes(StandardCharsets.UTF_8));
+            output.write(contents.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | SecurityException exception) {
-            showMessage("CSV dosyası kaydedilemedi.");
+            showMessage("Dosya kaydedilemedi.");
             return;
         }
-        showMessage("CSV dosyası kaydedildi.");
+        showMessage("Dosya kaydedildi.");
     }
 
     private void showMessage(String message) {

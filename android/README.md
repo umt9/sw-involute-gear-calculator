@@ -1,6 +1,10 @@
 # Dişli Atölyesi for Android
 
-The Android app packages the spur gear calculator from `docs/` and opens it offline. It supports Android 8.0 and later with an up-to-date Android System WebView. Use **CSV indir** to select a destination in the Android file picker.
+The Android app packages the workshop screens from `docs/` and opens them offline. It supports Android 8.0 and later with an up-to-date Android System WebView.
+
+- **Dişli Çifti** calculates a pair and exports CSV.
+- **Ölçüden Tanı** ranks module candidates from outside diameter, tooth count and measurement tolerance.
+- **Windows kaydı** saves the current pair or the selected module candidate as `.gearjob` through the Android document picker. Open it under **Atölye Araçları → Kayıtları Karşılaştır** in Dişli Atölyesi 3.2.0 for Windows.
 
 ## Build on Windows
 

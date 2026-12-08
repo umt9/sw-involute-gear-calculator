@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { calculateGearPair, createCsv, parseDecimal } = require("../docs/app.js");
+const { calculateGearPair, createCsv, parseDecimal, measureGear, createGearJob } = require("../docs/app.js");
 
 test("calculates the geometry of the standard spur gear pair", () => {
   const result = calculateGearPair(2, 20, 40, 20);
@@ -57,4 +57,22 @@ test("exports Turkish CSV with units and a conditional undercut note", () => {
   const undercutCsv = createCsv(calculateGearPair(2, 18, 16, 20));
   assert.match(undercutCsv, /Geometri uyarısı;.*Dişli 2 için diş dibi oyulması riski var/);
   assert.equal(undercutCsv.trimEnd().split("\r\n").length, 19);
+});
+test("matches Windows measurement ordering and tolerance boundaries", () => {
+  assert.equal(measureGear(20, 44, 0.1)[0].module, 2);
+  assert.equal(measureGear(20, 44.08, 0.08)[0].withinTolerance, true);
+  assert.equal(measureGear(20, 44.08, 0.07)[0].withinTolerance, false);
+});
+
+test("writes bounded single and pair jobs with the Windows schema", () => {
+  const inputs = { module: 2, teeth1: 20, angle: 20 };
+  const measured = JSON.parse(createGearJob({ ...inputs, diameter: 44, tolerance: 0.1 }));
+  assert.deepEqual(measured, {
+    Version: 1, Kind: "ExternalSpur", Module: 2, Teeth1: 20, PressureAngle: 20,
+    MeasuredDiameter: 44, MeasurementTolerance: 0.1,
+  });
+  assert.equal(JSON.parse(createGearJob({ ...inputs, teeth2: 40 })).Teeth2, 40);
+  assert.equal(createGearJob({ ...inputs, teeth2: 2001 }), null);
+  assert.equal(createGearJob({ ...inputs, teeth2: 40, angle: 45 }), null);
+  assert.equal(createGearJob({ ...inputs, diameter: 44, tolerance: -1 }), null);
 });

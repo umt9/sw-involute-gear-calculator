@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Düz dişli çiftinin geometrisini hesaplayın, kavrama şemasını inceleyin ve sonuçları CSV olarak indirin.">
+  <meta name="description" content="Dişli çiftinin geometrisini hesaplayın, ölçülen dişlinin modülünü bulun ve tasarımınızı Windows için kaydedin.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f4f1e9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101c1b" media="(prefers-color-scheme: dark)">
-  <title>Dişli Çifti · Dişli Atölyesi</title>
+  <title>Dişli Atölyesi</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -29,8 +29,13 @@
     </div>
   </header>
   <main class="shell">
+    <nav class="tool-nav" aria-label="Atölye araçları">
+      <a href="#pair" aria-current="page">Dişli Çifti</a>
+      <a href="#measure">Ölçüden Tanı</a>
+    </nav>
+    <section id="pair" class="tool-page" aria-labelledby="pair-heading">
     <div class="intro">
-      <h1>Dişli Çifti</h1>
+      <h1 id="pair-heading">Dişli Çifti</h1>
       <p>Modülü, diş sayılarını ve basınç açısını girerek düz dişli çiftinin geometrisini hesaplayın.</p>
     </div>
     <div class="workbench">
@@ -85,8 +90,12 @@
     <section class="panel results" aria-labelledby="results-title">
       <div class="results-header">
         <h2 id="results-title">Hesap sonuçları</h2>
-        <button id="download-csv" type="button" disabled>CSV indir <span aria-hidden="true">↓</span></button>
+        <div class="export-actions">
+          <button id="download-csv" class="export-button" type="button" disabled>CSV indir</button>
+          <button id="download-pair-job" class="export-button" type="button" disabled>Windows kaydı</button>
+        </div>
       </div>
+      <p id="pair-job-status" class="basis" role="status"></p>
       <dl class="key-results">
         <div><dt>Dişli oranı <span class="symbol">i</span></dt><dd><output data-result="ratio">—</output></dd></div>
         <div><dt>Eksenler arası mesafe <span class="symbol">a</span></dt><dd><output data-result="center">—</output> <span>mm</span></dd></div>
@@ -105,6 +114,40 @@
         </tbody>
       </table>
       <p class="basis">Hesap, profil kaydırmasız dış düz dişliler ve standart tam diş yüksekliği içindir.</p>
+    </section>
+    </section>
+    <section id="measure" class="tool-page" aria-labelledby="measure-heading">
+      <div class="intro">
+        <h1 id="measure-heading">Ölçüden Tanı</h1>
+        <p>Dış çapı ve diş sayısını girerek olası modülleri karşılaştırın. Hesap standart, profil kaydırmasız dış düz dişli içindir.</p>
+      </div>
+      <div class="workbench">
+        <section class="panel input-panel" aria-labelledby="measure-input-title">
+          <h2 id="measure-input-title">Dişli ölçüleri</h2>
+          <form id="measure-form" novalidate>
+            <div class="fields">
+              <label for="measured-diameter">Dış çap <span class="control"><input id="measured-diameter" type="text" inputmode="decimal" value="44" required><span>mm</span></span></label>
+              <label for="measured-teeth">Diş sayısı <span class="control"><input id="measured-teeth" type="text" inputmode="numeric" value="20" required></span></label>
+              <label for="measurement-tolerance">Ölçüm toleransı <span class="control"><input id="measurement-tolerance" type="text" inputmode="decimal" value="0,1" required><span>mm</span></span></label>
+              <label for="measured-angle">Basınç açısı <span class="control"><input id="measured-angle" type="text" inputmode="decimal" value="20" required><span>°</span></span></label>
+            </div>
+            <button class="primary" type="submit">Modülleri bul</button>
+            <p id="measure-error" class="basis field-error" role="status"></p>
+          </form>
+        </section>
+        <section class="panel input-panel" aria-labelledby="candidate-title">
+          <div class="results-header">
+            <h2 id="candidate-title">Modül adayları</h2>
+            <button id="download-measure-job" class="export-button" type="button" disabled>Windows kaydı</button>
+          </div>
+          <p id="measure-summary" class="basis" role="status"></p>
+          <table id="module-options" hidden>
+            <thead><tr><th scope="col">Modül</th><th scope="col">Dış çap</th><th scope="col">Çap farkı</th><th scope="col">Tolerans</th></tr></thead>
+            <tbody id="module-candidates"></tbody>
+          </table>
+          <p id="measure-job-status" class="basis" role="status"></p>
+        </section>
+      </div>
     </section>
   </main>
 </body>
