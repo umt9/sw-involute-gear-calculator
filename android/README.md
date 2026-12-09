@@ -1,6 +1,8 @@
 # Dişli Atölyesi for Android
 
-The Android app packages the spur gear calculator from `docs/` and opens it offline. It supports Android 8.0 and later with an up-to-date Android System WebView. Use **CSV indir** to select a destination in the Android file picker.
+The Android app packages the spur gear calculator from `docs/` and opens it offline. Its minimum Android version is 8.0 (API 26). Use **CSV indir** next to the calculation results to select a destination in the Android file picker.
+
+The 1.0.2 release candidate updates the calculator for the WebView shipped with the Android 8.0 test image. See the [release notes](../CHANGELOG.md) for the candidate scope.
 
 ## Build on Windows
 

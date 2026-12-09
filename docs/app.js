@@ -64,8 +64,12 @@ function calculateGearPair(module, teeth1, teeth2, angle) {
   }
   const contactPath = contactSegment(d1) + contactSegment(d2);
   const sineSquared = sine ** 2;
-  const undercutGears = [teeth1, teeth2].flatMap((teeth, index) =>
-    teeth * sineSquared < 2 - 8 * Number.EPSILON ? [index + 1] : []);
+  const undercutGears = [];
+  [teeth1, teeth2].forEach((teeth, index) => {
+    if (teeth * sineSquared < 2 - 8 * Number.EPSILON) {
+      undercutGears.push(index + 1);
+    }
+  });
 
   return {
     module, teeth1, teeth2, angle, d1, d2, da1, da2, df1, df2, db1, db2, center, pitch,
@@ -146,9 +150,14 @@ function renderDiagram(svg, graphics, result) {
     ${gear(2, x2, result.teeth2, result.da2, result.df2, result.d2, result.db2, Math.PI + Math.PI / result.teeth2)}
     <path class="centerline" d="M20 ${y}H580"/>
     <circle class="axis-mark" cx="${pitchPoint}" cy="${y}" r="3"/>
-    <text class="diagram-label" x="${Math.min(x1, width / 2 - 48)}" y="21" text-anchor="middle">Dişli 1 · ${result.teeth1} diş</text>
-    <text class="diagram-label" x="${Math.max(x2, width / 2 + 48)}" y="21" text-anchor="middle">Dişli 2 · ${result.teeth2} diş</text>
-    <text class="diagram-label" x="${width / 2}" y="310" text-anchor="middle">a = ${displayNumber.format(result.center)} mm</text>`;
+    <path class="dimensions" d="M${x1} 294H${x2}M${x1 - 4} 298l8 -8M${x2 - 4} 298l8 -8"/>`;
+}
+
+function toothError(teeth) {
+  if (!Number.isInteger(teeth)) {
+    return "Diş sayısı tam sayı olmalı";
+  }
+  return teeth >= 3 && teeth <= 10000 ? "" : "Diş sayısı 3 ile 10.000 arasında olmalı";
 }
 
 function setupCalculator(document) {
@@ -160,11 +169,15 @@ function setupCalculator(document) {
   const error = document.querySelector("#form-error");
   const advisory = document.querySelector("#geometry-advisory");
   const download = document.querySelector("#download-csv");
+  const drawing = document.querySelector(".drawing");
+  const drawingCaption = document.querySelector("#drawing-caption");
+  const drawingEmpty = document.querySelector("#drawing-empty");
   const diagram = document.querySelector("#gear-diagram");
   const graphics = document.querySelector("#diagram-gears");
   const outputs = document.querySelectorAll("[data-result]");
   const presetButtons = document.querySelectorAll("[data-preset]");
   const inputs = [moduleInput, teeth1Input, teeth2Input, angleInput];
+  const fieldErrors = inputs.map((input) => document.getElementById(input.id + "-error"));
   let result;
 
   function update() {
@@ -173,19 +186,25 @@ function setupCalculator(document) {
     const messages = [
       Number.isFinite(module) && module >= 0.001 && module <= 10000
         ? "" : "Modül 0,001 ile 10.000 mm arasında olmalıdır.",
-      Number.isInteger(teeth1) && teeth1 >= 3 && teeth1 <= 10000
-        ? "" : "Dişli 1 için 3 ile 10.000 arasında tam sayı girin.",
-      Number.isInteger(teeth2) && teeth2 >= 3 && teeth2 <= 10000
-        ? "" : "Dişli 2 için 3 ile 10.000 arasında tam sayı girin.",
+      toothError(teeth1),
+      toothError(teeth2),
       angle > 0 && angle < 90
         ? "" : "Basınç açısı 0° ile 90° arasında olmalıdır.",
     ];
-    inputs.forEach((input, index) => input.setAttribute("aria-invalid", String(Boolean(messages[index]))));
+    inputs.forEach((input, index) => {
+      const invalid = Boolean(messages[index]);
+      const fieldError = fieldErrors[index];
+      input.setAttribute("aria-invalid", String(invalid));
+      input.parentElement.classList.toggle("invalid", invalid);
+      if (fieldError.textContent !== messages[index]) {
+        fieldError.textContent = messages[index];
+      }
+      fieldError.hidden = !invalid;
+    });
     const message = messages.find(Boolean) || "";
     if (error.textContent !== message) {
       error.textContent = message;
     }
-    error.hidden = !message;
 
     for (const button of presetButtons) {
       const preset = presets[button.dataset.preset];
@@ -201,15 +220,19 @@ function setupCalculator(document) {
     advisory.hidden = !advisoryText;
     download.disabled = !result;
     for (const output of outputs) {
-      const displayed = result ? displayNumber.format(result[output.dataset.result]) : "—";
+      const key = output.dataset.result;
+      const value = result ? displayNumber.format(result[key]) : "—";
+      const displayed = key === "ratio" && result ? value + ":1" : value;
       if (output.textContent !== displayed) {
         output.textContent = displayed;
       }
     }
+    drawing.hidden = drawingCaption.hidden = !result;
+    drawingEmpty.hidden = Boolean(result);
     if (result) {
       renderDiagram(diagram, graphics, result);
     } else {
-      graphics.replaceChildren();
+      graphics.textContent = "";
     }
   }
 
@@ -235,8 +258,9 @@ function setupCalculator(document) {
       return;
     }
     const csv = createCsv(result);
-    if (typeof window.AndroidGearFiles?.saveCsv === "function") {
-      window.AndroidGearFiles.saveCsv(csv);
+    const android = window.AndroidGearFiles;
+    if (android && typeof android.saveCsv === "function") {
+      android.saveCsv(csv);
       return;
     }
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
