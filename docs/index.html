@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Düz dişli çiftinin geometrisini hesaplayın, kavrama şemasını inceleyin ve sonuçları CSV olarak indirin.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f4f1e9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101c1b" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f1f3f6">
   <title>Dişli Çifti · Dişli Atölyesi</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
@@ -15,44 +14,50 @@
 <body>
   <header class="site-header">
     <div class="shell masthead">
-      <a class="brand" href="./" aria-label="Dişli Atölyesi ana sayfa">
-        <span class="brand-mark" aria-hidden="true">D</span>
-        <span>Dişli Atölyesi</span>
-      </a>
+      <a class="brand" href="./" aria-label="Dişli Atölyesi ana sayfa">Dişli Atölyesi</a>
       <div class="header-actions">
         <button id="theme-toggle" type="button" hidden>
           <span id="theme-icon" aria-hidden="true"></span>
           <span id="theme-label"></span>
         </button>
-        <a class="source-link" href="https://github.com/umt9/sw-involute-gear-calculator">GitHub deposu <span aria-hidden="true">↗</span></a>
+        <a class="source-link" href="https://github.com/umt9/sw-involute-gear-calculator" aria-label="GitHub deposu">GitHub</a>
       </div>
     </div>
   </header>
   <main class="shell">
     <div class="intro">
       <h1>Dişli Çifti</h1>
-      <p>Modülü, diş sayılarını ve basınç açısını girerek düz dişli çiftinin geometrisini hesaplayın.</p>
+      <p>Düz dişli çiftinin merkez mesafesini ve oranını hesapla.</p>
     </div>
     <div class="workbench">
       <section class="panel input-panel" aria-labelledby="input-title">
-        <h2 id="input-title">Giriş parametreleri</h2>
+        <h2 id="input-title">Girdiler</h2>
         <form id="gear-form" novalidate>
           <div class="fields">
-            <label for="module">Modül <span class="symbol">m</span>
-              <span class="control"><input id="module" name="module" type="text" inputmode="decimal" value="2" required><span>mm</span></span>
-            </label>
-            <label for="pressure-angle">Basınç açısı <span class="symbol">α</span>
-              <span class="control"><input id="pressure-angle" name="angle" type="text" inputmode="decimal" value="20" required><span>°</span></span>
-            </label>
-            <label for="teeth-1">Pinyon diş sayısı <span class="symbol">z₁</span>
-              <span class="control"><input id="teeth-1" name="teeth1" type="text" inputmode="numeric" value="20" required></span>
-            </label>
-            <label for="teeth-2">Çark diş sayısı <span class="symbol">z₂</span>
-              <span class="control"><input id="teeth-2" name="teeth2" type="text" inputmode="numeric" value="40" required></span>
-            </label>
+            <div class="field">
+              <label for="module">Modül</label>
+              <span class="control"><input id="module" name="module" type="text" inputmode="decimal" value="2" aria-describedby="module-error" required><span>mm</span></span>
+              <span class="field-error" id="module-error" hidden></span>
+            </div>
+            <div class="field">
+              <label for="pressure-angle">Basınç açısı</label>
+              <span class="control"><input id="pressure-angle" name="angle" type="text" inputmode="decimal" value="20" aria-describedby="pressure-angle-error" required><span>°</span></span>
+              <span class="field-error" id="pressure-angle-error" hidden></span>
+            </div>
+            <div class="field">
+              <label for="teeth-1">Dişli 1 · Diş sayısı</label>
+              <span class="control"><input id="teeth-1" name="teeth1" type="text" inputmode="numeric" value="20" aria-describedby="teeth-1-error" required></span>
+              <span class="field-error" id="teeth-1-error" hidden></span>
+            </div>
+            <div class="field">
+              <label for="teeth-2">Dişli 2 · Diş sayısı</label>
+              <span class="control"><input id="teeth-2" name="teeth2" type="text" inputmode="numeric" value="40" aria-describedby="teeth-2-error" required></span>
+              <span class="field-error" id="teeth-2-error" hidden></span>
+            </div>
           </div>
-          <button class="primary" type="submit">Hesapla <span aria-hidden="true">→</span></button>
-          <p id="form-error" role="status"></p>
+          <p class="basis">Profil kaydırma: 0</p>
+          <button class="primary" type="submit">Hesapla</button>
+          <p id="form-error" class="visually-hidden" role="status"></p>
         </form>
         <div class="examples">
           <h3>Örnekler</h3>
@@ -64,48 +69,57 @@
         </div>
         <noscript>Hesaplayıcıyı kullanmak için JavaScript’i etkinleştirin.</noscript>
       </section>
+
+      <section class="panel results" aria-labelledby="results-title">
+        <h2 id="results-title">Sonuçlar</h2>
+        <dl class="key-results">
+          <div class="center-result">
+            <dt>Merkez mesafesi</dt>
+            <dd><output data-result="center">—</output> <span>mm</span></dd>
+          </div>
+          <div class="ratio-result">
+            <dt>Dişli oranı · z₂/z₁</dt>
+            <dd><output data-result="ratio">—</output></dd>
+          </div>
+        </dl>
+        <dl class="diameters">
+          <div><dt>Dişli 1 · Bölüm çapı</dt><dd><output data-result="d1">—</output> mm</dd></div>
+          <div><dt>Dişli 2 · Bölüm çapı</dt><dd><output data-result="d2">—</output> mm</dd></div>
+        </dl>
+        <button id="download-csv" type="button" disabled>CSV indir</button>
+        <p id="geometry-advisory" role="status" hidden></p>
+      </section>
+
       <section class="panel drawing-panel" aria-labelledby="drawing-title">
-        <div class="drawing-header">
-          <h2 id="drawing-title">Dişli çifti şeması</h2>
-          <span>Ölçek temsili</span>
-        </div>
+        <h2 id="drawing-title">Dişli çifti çizimi</h2>
         <div class="drawing">
-          <svg id="gear-diagram" viewBox="0 0 680 320" role="img" aria-labelledby="diagram-title">
+          <svg id="gear-diagram" viewBox="0 0 600 320" role="img" aria-labelledby="diagram-title">
             <title id="diagram-title">Pinyon ve çarkın kavrama şeması</title>
             <g id="diagram-gears"></g>
           </svg>
         </div>
-        <ul class="legend" aria-label="Şema göstergeleri">
-          <li><span class="swatch first" aria-hidden="true"></span>Pinyon</li>
-          <li><span class="swatch second" aria-hidden="true"></span>Çark</li>
-          <li><span class="swatch dashed" aria-hidden="true"></span>Bölüm dairesi</li>
-        </ul>
+        <p class="drawing-caption" id="drawing-caption" hidden>Merkez mesafesi <strong><output data-result="center">—</output> mm</strong></p>
+        <p class="drawing-caption" id="drawing-empty" hidden>Çizim için geçerli değerler girin.</p>
+      </section>
+
+      <section class="panel details" aria-labelledby="details-title">
+        <h2 id="details-title">Geometri ayrıntıları</h2>
+        <table>
+          <thead><tr><th scope="col">Ölçü</th><th scope="col">Dişli 1 (mm)</th><th scope="col">Dişli 2 (mm)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Diş üstü çapı</th><td><output data-result="da1">—</output></td><td><output data-result="da2">—</output></td></tr>
+            <tr><th scope="row">Diş dibi çapı</th><td><output data-result="df1">—</output></td><td><output data-result="df2">—</output></td></tr>
+            <tr><th scope="row">Temel daire çapı</th><td><output data-result="db1">—</output></td><td><output data-result="db2">—</output></td></tr>
+          </tbody>
+        </table>
+        <dl class="detail-results">
+          <div><dt>Çevresel adım</dt><dd><output data-result="pitch">—</output> mm</dd></div>
+          <div><dt>Diş kalınlığı</dt><dd><output data-result="toothThickness">—</output> mm</dd></div>
+          <div><dt>Teorik kavrama oranı</dt><dd><output data-result="contactRatio">—</output></dd></div>
+        </dl>
+        <p class="basis">Standart tam diş yüksekliğine sahip, profil kaydırmasız dış düz dişli çifti.</p>
       </section>
     </div>
-    <section class="panel results" aria-labelledby="results-title">
-      <div class="results-header">
-        <h2 id="results-title">Hesap sonuçları</h2>
-        <button id="download-csv" type="button" disabled>CSV indir <span aria-hidden="true">↓</span></button>
-      </div>
-      <dl class="key-results">
-        <div><dt>Dişli oranı <span class="symbol">i</span></dt><dd><output data-result="ratio">—</output></dd></div>
-        <div><dt>Eksenler arası mesafe <span class="symbol">a</span></dt><dd><output data-result="center">—</output> <span>mm</span></dd></div>
-        <div><dt>Teorik kavrama oranı <span class="symbol">ε<sub>α</sub></span></dt><dd><output data-result="contactRatio">—</output></dd></div>
-      </dl>
-      <p id="geometry-advisory" role="status" hidden></p>
-      <table>
-        <thead><tr><th scope="col">Ölçü</th><th scope="col">Pinyon (mm)</th><th scope="col">Çark (mm)</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Bölüm çapı <span class="symbol">d</span></th><td><output data-result="d1">—</output></td><td><output data-result="d2">—</output></td></tr>
-          <tr><th scope="row">Diş üstü çapı <span class="symbol">d<sub>a</sub></span></th><td><output data-result="da1">—</output></td><td><output data-result="da2">—</output></td></tr>
-          <tr><th scope="row">Diş dibi çapı <span class="symbol">d<sub>f</sub></span></th><td><output data-result="df1">—</output></td><td><output data-result="df2">—</output></td></tr>
-          <tr><th scope="row">Temel daire çapı <span class="symbol">d<sub>b</sub></span></th><td><output data-result="db1">—</output></td><td><output data-result="db2">—</output></td></tr>
-          <tr><th scope="row">Çevresel adım <span class="symbol">p</span></th><td colspan="2"><output data-result="pitch">—</output></td></tr>
-          <tr><th scope="row">Diş kalınlığı <span class="symbol">s</span></th><td colspan="2"><output data-result="toothThickness">—</output></td></tr>
-        </tbody>
-      </table>
-      <p class="basis">Hesap, profil kaydırmasız dış düz dişliler ve standart tam diş yüksekliği içindir.</p>
-    </section>
   </main>
 </body>
 </html>

@@ -1,6 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { createContext, runInContext, runInNewContext } = require("node:vm");
 const { test } = require("node:test");
 const { calculateGearPair, createCsv, parseDecimal } = require("../docs/app.js");
 
@@ -57,4 +60,60 @@ test("exports Turkish CSV with units and a conditional undercut note", () => {
   const undercutCsv = createCsv(calculateGearPair(2, 18, 16, 20));
   assert.match(undercutCsv, /Geometri uyarısı;.*Dişli 2 için diş dibi oyulması riski var/);
   assert.equal(undercutCsv.trimEnd().split("\r\n").length, 19);
+});
+
+test("calculates without newer array methods missing in the Android 8 WebView", () => {
+  const context = createContext({ module: { exports: {} } });
+  runInContext("delete Array.prototype.flatMap;", context);
+  runInContext(readFileSync(join(__dirname, "../docs/app.js"), "utf8"), context);
+  const result = context.module.exports.calculateGearPair(2, 10, 16, 20);
+  assert.deepEqual(Array.from(result.undercutGears), [1, 2]);
+});
+
+test("uses the native Android theme and supports legacy media-query listeners", () => {
+  const listeners = {};
+  const saved = {};
+  const root = { dataset: {} };
+  const toggle = {
+    hidden: true,
+    setAttribute(name, value) { this[name] = value; },
+    addEventListener(name, callback) { listeners[name] = callback; },
+  };
+  const label = {};
+  const icon = {};
+  const color = {};
+  let nativeTheme = "dark";
+  const media = { matches: false, addListener(callback) { listeners.system = callback; } };
+  const document = {
+    documentElement: root,
+    addEventListener(name, callback) { listeners[name] = callback; },
+    querySelector(selector) {
+      return { "#theme-toggle": toggle, "#theme-label": label, "#theme-icon": icon }[selector] || color;
+    },
+  };
+  const window = {
+    AndroidGearFiles: {
+      systemTheme() { return nativeTheme; },
+      setAppTheme(theme) { nativeTheme = theme; },
+    },
+    matchMedia() { return media; },
+    localStorage: {
+      getItem(key) { return saved[key]; },
+      setItem(key, value) { saved[key] = value; },
+    },
+  };
+
+  runInNewContext(readFileSync(join(__dirname, "../docs/theme.js"), "utf8"), { document, window });
+  listeners.DOMContentLoaded();
+  assert.equal(root.dataset.platform, "android");
+  assert.equal(color.content, "#0b0d11");
+  assert.equal(toggle["aria-label"], "Açık temaya geç");
+  assert.equal(toggle.hidden, false);
+
+  nativeTheme = "light";
+  listeners.system();
+  assert.equal(color.content, "#f1f3f6");
+  listeners.click();
+  assert.equal(nativeTheme, "dark");
+  assert.equal(saved["gear-calculator-theme"], "dark");
 });

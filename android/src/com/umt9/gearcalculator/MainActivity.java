@@ -3,11 +3,15 @@ package com.umt9.gearcalculator;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -43,6 +47,10 @@ public final class MainActivity extends Activity {
 
         int background = getColor(R.color.app_background);
         webView = new WebView(this);
+        if (usesLegacyAndroid8WebView()) {
+            // The original Android 8 renderer can leave a black tile after live theme changes.
+            webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
         webView.setBackgroundColor(background);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -152,7 +160,65 @@ public final class MainActivity extends Activity {
                 Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
     }
 
+    private static boolean usesLegacyAndroid8WebView() {
+        if (Build.VERSION.SDK_INT != 26) {
+            return false;
+        }
+
+        PackageInfo provider = WebView.getCurrentWebViewPackage();
+        if (provider == null || provider.versionName == null) {
+            return false;
+        }
+        String version = provider.versionName;
+        int separator = version.indexOf('.');
+        String majorVersion = separator < 0 ? version : version.substring(0, separator);
+        try {
+            return Integer.parseInt(majorVersion) <= 69;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private void applyTheme(boolean dark) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        int background = getColor(dark ? R.color.app_dark_background : R.color.app_light_background);
+        View container = (View) webView.getParent();
+        container.setBackgroundColor(background);
+        webView.setBackgroundColor(background);
+        getWindow().setStatusBarColor(background);
+        getWindow().setNavigationBarColor(background);
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : lightBars, lightBars);
+            }
+        } else {
+            View decor = getWindow().getDecorView();
+            int lightBars = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags = decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(dark ? flags & ~lightBars : flags | lightBars);
+        }
+    }
+
     public final class CsvBridge {
+        @JavascriptInterface
+        public String systemTheme() {
+            int nightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            return nightMode == Configuration.UI_MODE_NIGHT_YES ? "dark" : "light";
+        }
+
+        @JavascriptInterface
+        public void setAppTheme(String theme) {
+            if ("light".equals(theme) || "dark".equals(theme)) {
+                runOnUiThread(() -> applyTheme("dark".equals(theme)));
+            }
+        }
+
         @JavascriptInterface
         public void saveCsv(String csv) {
             if (csv != null && csv.length() <= MAX_CSV_LENGTH) {
