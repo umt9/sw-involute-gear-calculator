@@ -4,6 +4,8 @@ Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırla
 
 **[Tarayıcıda hesapla](https://umt9.github.io/sw-involute-gear-calculator/) · [Sürümleri indir](https://github.com/umt9/sw-involute-gear-calculator/releases) · [Geliştirme planı](ROADMAP.md)**
 
+**Sürüm adayı** · Windows, web ve Android için ortak açık/koyu arayüz ve giriş doğrulama değişiklikleri [sürüm notlarında](CHANGELOG.md) yer alıyor. Aşağıdaki indirme bağlantıları kararlı v3.1.1 paketlerine aittir.
+
 [![Modül 2 ve 20/40 diş için çalışan web hesaplayıcısı](screenshots/gear-pair-web.png)](https://umt9.github.io/sw-involute-gear-calculator/)
 
 ## İndir veya aç
@@ -17,7 +19,7 @@ Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırla
 ## Düz dişli çiftini deneyin
 
 1. Modülü **2 mm**, pinyonu **20 diş**, çarkı **40 diş** ve basınç açısını **20°** seçin.
-2. Bölüm çapları **40 mm** ve **80 mm**, eksenler arası mesafe **60 mm**, oran **2** çıkar. Pinyon iki tur dönerken çark ters yönde bir tur döner.
+2. Bölüm çapları **40 mm** ve **80 mm**, merkez mesafesi **60 mm**, oran **2:1** çıkar. Pinyon iki tur dönerken çark ters yönde bir tur döner.
 3. Bir diş sayısını değiştirerek sonucu ve şemayı karşılaştırın. **CSV indir** girişleri, sonuçları ve varsa diş dibi oyulması uyarısını kaydeder.
 
 Web hesabı, profil kaydırmasız ve standart tam diş yüksekliğine sahip dış düz dişliler içindir. Ekrandaki diş çizimi şematiktir. Verilen kavrama oranı teoriktir. [Geometri referansı](https://sdp-si.com/D815/D815-Technical-Section.pdf#page=35)
@@ -25,6 +27,8 @@ Web hesabı, profil kaydırmasız ve standart tam diş yüksekliğine sahip dı�
 ## Windows ve SOLIDWORKS
 
 C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Konik dişli hesabı 45° koni açısı varsayar. Önizleme, kesici takım geometrisini temsil etmez.
+
+Diş sayısını tam sayı olarak girin. Örneğin `20,5` ve `20.5` geçersizdir. Modülde `2,5` veya `2.5` kullanılabilir.
 
 Mevcut [v3.0.0 Windows x64 ZIP paketini](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.0.0/GearCalculator-v3.0.0-win-x64.zip) kullanıyorsanız paketin tamamını çıkarıp içindeki GearCalculator.exe dosyasını açın.
 
@@ -46,6 +50,12 @@ Web örneğini açmak için `docs/index.html` dosyasını bir tarayıcıda açı
 
 ```sh
 node --test tests/web-calculator.test.js
+```
+
+Windows’taki diş sayısı, modül, referans çaplar ve SOLIDWORKS denklemleri için aşağıdaki .NET testini çalıştırın.
+
+```powershell
+dotnet run --project tests/desktop/DesktopGeometry.csproj -c Release
 ```
 
 **English** · The Windows app calculates individual gear dimensions and generates parametric involute equations for SOLIDWORKS. The browser calculator compares a standard external spur gear pair, draws a schematic, and exports the inputs and dimensions as CSV. [Open the web calculator](https://umt9.github.io/sw-involute-gear-calculator/)
