@@ -10,7 +10,7 @@ namespace GearCalculator
         public double Teeth { get; set; }
         public double Width { get; set; }
         public double HelixAngle { get; set; }
-        public string GearType { get; set; }
+        public string GearType { get; set; } = string.Empty;
 
         // Shaft and Keyway Details
         public double Bore { get; set; }
@@ -29,14 +29,22 @@ namespace GearCalculator
         public double BaseRadius { get; set; }    // rb
 
         // SolidWorks Involute Curve Equations
-        public string SwEquationX { get; set; }
-        public string SwEquationY { get; set; }
+        public string SwEquationX { get; set; } = string.Empty;
+        public string SwEquationY { get; set; } = string.Empty;
     }
 
     public class GearEngine
     {
+        public const int MinimumToothCount = 3;
+        public const double PressureAngleDegrees = 20;
+
         public static GearData Calculate(double mn, double z, double b, double bore, double kw, double kd, double beta, double pipeDia, string type)
         {
+            if (!double.IsFinite(mn) || mn <= 0)
+                throw new ArgumentOutOfRangeException(nameof(mn), "Module must be finite and positive.");
+            if (!double.IsFinite(z) || z < MinimumToothCount || z > int.MaxValue || z != Math.Truncate(z))
+                throw new ArgumentOutOfRangeException(nameof(z), "Teeth count must be a whole number of at least three.");
+
             double d, da, df;
             double betaRad = beta * (Math.PI / 180.0);
 
@@ -69,7 +77,11 @@ namespace GearCalculator
                 df = d - (2.5 * mn);
             }
 
-            double db = d * Math.Cos(20 * (Math.PI / 180.0));
+            if (!double.IsFinite(d) || !double.IsFinite(p) || !double.IsFinite(da) || !double.IsFinite(df) ||
+                d <= 0 || da <= 0 || df <= 0)
+                throw new ArgumentException("Gear dimensions must be finite and positive.");
+
+            double db = d * Math.Cos(PressureAngleDegrees * (Math.PI / 180.0));
             double rb = db / 2.0;
 
             // ----------------------------------------------------
