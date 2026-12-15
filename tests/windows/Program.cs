@@ -1,0 +1,146 @@
+using System.Windows;
+using System.Windows.Controls;
+using GearCalculator;
+
+// Exercise the compiled WPF controls in memory. No window or file picker is shown.
+internal static class Program
+{
+    private static void Require(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+
+    private static Button FindButton(DependencyObject parent, string tag)
+    {
+        var pending = new Stack<DependencyObject>();
+        pending.Push(parent);
+        while (pending.TryPop(out var node))
+        {
+            if (node is Button button && Equals(button.Tag, tag)) return button;
+            foreach (object child in LogicalTreeHelper.GetChildren(node))
+                if (child is DependencyObject item) pending.Push(item);
+        }
+        throw new InvalidOperationException("Missing action: " + tag);
+    }
+
+    private static void Click(Button button)
+    {
+        Require(button.IsEnabled, "Disabled button: " + button.Name);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        var app = new App();
+        var window = new MainWindow();
+        var workshop = (WorkshopControl)window.FindName("WorkshopPane");
+        T MainField<T>(string id) => (T)window.FindName(id);
+        T Field<T>(string id) => (T)workshop.FindName(id);
+        void Set(string id, string value) => MainField<TextBox>(id).Text = value;
+        void Calculate() => Click(MainField<Button>("btnGenerate"));
+        bool Exportable() => MainField<Button>("btnExport").IsEnabled;
+        string Message() => MainField<TextBlock>("lblValidation").Text;
+        bool Enabled(string id) => Field<Button>(id).IsEnabled;
+
+        Set("txtModule", "2");
+        Set("txtPressure", "20");
+        Set("txtTeeth", "20");
+        Calculate();
+        Require(Exportable() && Message() == "", "Standard spur should allow DXF.");
+        foreach (string input in new[] { "20,5", "10.000", "0", "", "1e2" })
+        {
+            Set("txtTeeth", input);
+            Require(!Exportable(), "Stale DXF.");
+            Calculate();
+            Require(!Exportable() && Message().Contains("Diş sayısı"), "Invalid count: " + input);
+        }
+        Set("txtTeeth", "20");
+        Set("txtBore", "35");
+        Calculate();
+        Require(!Exportable() && Message().Contains("Mil deliği"), "Invalid bore.");
+        Set("txtBore", "8");
+        Set("txtModule", "");
+        Calculate();
+        Require(!Exportable() && Message().Contains("Modül"), "Missing module.");
+        Set("txtModule", "2,5");
+        Calculate();
+        Require(Exportable(), "Decimal comma was rejected.");
+        MainField<ComboBox>("cmbGearType").SelectedIndex = 1;
+        Set("txtHelixAngle", "");
+        Calculate();
+        Require(Message().Contains("Helis"), "Missing helix angle.");
+        Set("txtHelixAngle", "-30");
+        Calculate();
+        Require(Message() == "" && MainField<TextBlock>("lblModule").Text.Contains("Normal"), "Helical inputs.");
+        MainField<ComboBox>("cmbGearType").SelectedIndex = 3;
+        Set("txtBevel", "37,15");
+        Calculate();
+        Require(Message() == "" && !Exportable(), "Bevel input.");
+        Set("txtBevel", "90");
+        Calculate();
+        Require(Message().Contains("Koni"), "Invalid cone angle.");
+
+        Click(MainField<Button>("btnWorkshopTab"));
+        var measure = FindButton(workshop, "FindModules");
+        Click(measure);
+        Require(Enabled("MeasureSave") && Enabled("MeasureImport"), "Measurement unavailable.");
+        Field<TextBox>("MeasureTeeth").Text = "10.000";
+        Require(!Enabled("MeasureSave") && !Enabled("MeasureImport"), "Stale measurement.");
+        Click(measure);
+        Require(!Enabled("MeasureSave") && Field<TextBlock>("MeasureError").Text.Contains("rakam"), "Ambiguous measurement.");
+        Field<TextBox>("MeasureTeeth").Text = "2000";
+        Field<TextBox>("MeasureDiameter").Text = "0,0001";
+        Click(measure);
+        Require(!Field<TextBlock>("MeasureSummary").Text.Contains("modül 0 mm"), "Tiny module displayed as zero.");
+        Field<TextBox>("MeasureDiameter").Text = "44";
+        Field<TextBox>("MeasureTeeth").Text = "4";
+        Field<TextBox>("MeasureAngle").Text = "42";
+        Click(measure);
+        Require(!Enabled("MeasureSave") && !Enabled("MeasureImport"), "Overlapping profile.");
+        Field<TabControl>("WorkshopTabs").SelectedIndex = 1;
+        var plan = FindButton(workshop, "FindPairs");
+        Click(plan);
+        Require(Enabled("PairSave") && Enabled("PairImport2"), "Valid plan.");
+        Field<TextBox>("PlanAngle").Text = "42";
+        Click(plan);
+        Require(!Enabled("PairSave") && !Enabled("PairImport1") && !Enabled("PairImport2") &&
+            Field<DataGrid>("PairGrid").Items.Count == 0 &&
+            Field<TextBlock>("PlanSummary").Text.Contains("çizilebilir"), "Impossible spur plan.");
+        Field<TextBox>("PlanAngle").Text = "20";
+        Click(plan);
+        Require(Enabled("PairSave"), "Plan did not recover.");
+        Field<TextBox>("PlanRatio").Text = "3";
+        Require(!Enabled("PairSave") && !Enabled("PairImport2"), "Stale pair.");
+        Field<ComboBox>("PlanKind").SelectedIndex = 2;
+        Click(plan);
+        Require(Enabled("PairSave"), "Helical plan.");
+        Field<CheckBox>("PinionRight").IsChecked = false;
+        Require(!Enabled("PairSave"), "Stale helix direction.");
+        workshop.CompareCurrentGear(new GearInput(GearType.Spur, 2, 20));
+        Require(Enabled("CurrentSave") && Field<DataGrid>("CompareGrid").Items.Count > 0, "Comparison unavailable.");
+        Require(Field<TextBlock>("JobAName").Text.Contains("z=20"), "Snapshot not identified.");
+        foreach (string folder in args)
+        {
+            workshop.LoadJob(System.IO.Path.Combine(folder, "pair-0.gearjob"), true);
+            workshop.LoadJob(System.IO.Path.Combine(folder, "measurement.gearjob"), false);
+            var rows = Field<DataGrid>("CompareGrid").Items.Cast<WorkshopControl.CompareRow>().ToArray();
+            Require(!Enabled("CurrentSave") && Field<TextBlock>("CompareError").Text == "", "Import failed.");
+            Require(rows.Any(r => r.Label.Contains("d₁ (") && r.A == "40") &&
+                rows.Any(r => r.Label.Contains("d₂ (") && r.A == "80") &&
+                rows.Any(r => r.Label.Contains("Merkez") && r.A == "60") &&
+                rows.Any(r => r.Label.Contains("Oran") && r.A == "2"), "Pair mismatch.");
+            Require(rows.Any(r => r.Label.Contains("Modül") && r.B == "2") &&
+                rows.Any(r => r.Label.Contains("Beklenen") && r.B == "-0,08") &&
+                rows.Any(r => r.Label == "Ölçüm toleransı" && r.B == "Uygun"), "Measurement mismatch.");
+            Console.WriteLine($"WPF {folder}: d1=40 d2=80 a=60 ratio=2, m=2 deviation=-0.08 within.");
+            workshop.LoadJob(System.IO.Path.Combine(folder, "missing.gearjob"), false);
+            Require(Field<TextBlock>("CompareError").Text != "" &&
+                rows.SequenceEqual(Field<DataGrid>("CompareGrid").Items.Cast<WorkshopControl.CompareRow>()),
+                "A failed load replaced the comparison.");
+        }
+        window.Close();
+        app.Shutdown();
+        Console.WriteLine("WPF input, DXF, comparison and stale result checks passed.");
+    }
+}

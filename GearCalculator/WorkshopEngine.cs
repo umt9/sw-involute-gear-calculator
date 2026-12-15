@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,7 +9,7 @@ internal enum WorkshopKind { ExternalSpur, InternalSpur, ParallelHelical, Straig
 
 internal sealed record ModuleCandidate(double Module, double Diameter, double Error, bool WithinTolerance);
 
-internal sealed record PairCandidate(
+internal readonly record struct PairCandidate(
     int Teeth1, int Teeth2, double Ratio, double Distance, double RatioError, double DistanceError,
     double PitchDiameter1, double PitchDiameter2, double? ConeAngle1, double? ConeAngle2, bool WithinTolerance);
 
@@ -25,7 +26,7 @@ internal static class WorkshopEngine
     internal const double MinimumModule = 0.000001;
     internal const double MaximumModule = 10000;
     internal const double MaximumPressureAngle = 45;
-    internal const int MaximumGearTeeth = 2000;
+    internal const int MaximumGearTeeth = GearEngine.MaximumGearTeeth;
     internal const double MinimumArrangementAngle = 0.01;
 
     // Common preferred and secondary metric modules. Other modules can be planned manually.
@@ -39,14 +40,23 @@ internal static class WorkshopEngine
     internal static double EstimateModule(int teeth, double outsideDiameter) => outsideDiameter / (teeth + 2.0);
 
     internal static IEnumerable<ModuleCandidate> Measure(int teeth, double outsideDiameter, double tolerance) =>
-        Modules.Select(module =>
-        {
-            double diameter = module * (teeth + 2);
-            double error = diameter - outsideDiameter;
-            return new ModuleCandidate(module, diameter, error, IsWithin(error, tolerance, outsideDiameter));
-        })
+        Modules.Select(module => Measurement(module, teeth, outsideDiameter, tolerance))
         .OrderBy(candidate => Math.Abs(candidate.Error))
         .Take(8);
+
+    internal static ModuleCandidate Measurement(double module, int teeth, double measured, double tolerance)
+    {
+        // Standard modules have at most three decimals. Preserve nonstandard imported
+        // modules and finer measurements instead of rounding them to the integer grid.
+        double milliModule = Math.Round(module * 1000);
+        bool standardPrecision = milliModule / 1000 == module;
+        double microns = milliModule * (teeth + 2);
+        double diameter = standardPrecision ? microns / 1000 : module * (teeth + 2);
+        double scaled = Math.Round(measured * 1e9);
+        double error = standardPrecision && scaled / 1e9 == measured && microns <= 1e9
+            ? (microns * 1e6 - scaled) / 1e9 : diameter - measured;
+        return new(module, diameter, error, Math.Abs(error) <= tolerance);
+    }
 
     internal static PairCandidate Geometry(WorkshopKind kind, double module, int teeth1, int teeth2,
         double angle, double targetDistance = 0, double targetRatio = 0, double distanceTolerance = 0,
@@ -79,42 +89,109 @@ internal static class WorkshopEngine
     }
 
     internal static List<PairCandidate> Plan(WorkshopKind kind, double module, double angle,
-        double distance, double ratio, double distanceTolerance, double ratioTolerance, int minTeeth, int maxTeeth)
+        double distance, double ratio, double distanceTolerance, double ratioTolerance, int minTeeth, int maxTeeth,
+        double pressureAngle = 20)
     {
-        var candidates = new List<PairCandidate>();
+        if (minTeeth < 3 || maxTeeth > 300 || minTeeth > maxTeeth)
+            throw new ArgumentOutOfRangeException(nameof(minTeeth), "Choose an ordered tooth range from 3 to 300.");
+        if (!Positive(distance) || !Positive(ratio) || !Nonnegative(distanceTolerance) || !Nonnegative(ratioTolerance))
+            throw new ArgumentException("Invalid planning targets or tolerances.");
+
+        if (!double.IsFinite(pressureAngle) || pressureAngle is <= 0 or >= MaximumPressureAngle)
+            throw new ArgumentOutOfRangeException(nameof(pressureAngle));
+
+        // Check each distinct spur only once, before taking the top 30. An internal
+        // ring has no external involute profile, but its pinion still needs one.
+        bool spur = kind is WorkshopKind.ExternalSpur or WorkshopKind.InternalSpur;
+        Span<bool> eligible = stackalloc bool[maxTeeth + 1];
+        if (spur)
+            for (int z = minTeeth; z <= maxTeeth; z++)
+                eligible[z] = SpurProfile.IsFeasible(z, module, pressureAngle);
+
+        const int limit = 30;
+        double distanceScale = distanceTolerance > 0 ? distanceTolerance : distance;
+        double ratioScale = ratioTolerance > 0 ? ratioTolerance : ratio;
+        // The worst retained pair stays at the head. The pinion breaks ties in enumeration order.
+        var best = new PriorityQueue<PairCandidate, (bool, double, int, int)>(limit);
         for (int z1 = minTeeth; z1 <= maxTeeth; z1++)
         {
+            if (spur && !eligible[z1]) continue;
             for (int z2 = minTeeth; z2 <= maxTeeth; z2++)
             {
+                if (kind == WorkshopKind.ExternalSpur && !eligible[z2]) continue;
                 if (kind == WorkshopKind.InternalSpur && z2 <= z1)
                     continue;
 
-                candidates.Add(Geometry(kind, module, z1, z2, angle, distance, ratio, distanceTolerance, ratioTolerance));
+                var pair = Geometry(kind, module, z1, z2, angle, distance, ratio, distanceTolerance, ratioTolerance);
+                double error = Math.Abs(pair.DistanceError) / distanceScale + Math.Abs(pair.RatioError) / ratioScale;
+                var rank = (pair.WithinTolerance, -error, -(z1 + z2), -z1);
+                if (best.Count < limit) best.Enqueue(pair, rank);
+                else best.EnqueueDequeue(pair, rank);
             }
         }
 
-        double distanceScale = distanceTolerance > 0 ? distanceTolerance : distance;
-        double ratioScale = ratioTolerance > 0 ? ratioTolerance : ratio;
-        return candidates.OrderByDescending(candidate => candidate.WithinTolerance)
-            .ThenBy(candidate => Math.Abs(candidate.DistanceError) / distanceScale + Math.Abs(candidate.RatioError) / ratioScale)
-            .ThenBy(candidate => candidate.Teeth1 + candidate.Teeth2)
-            .Take(30)
-            .ToList();
+        var ordered = new List<PairCandidate>(best.Count);
+        while (best.TryDequeue(out var pair, out _)) ordered.Add(pair);
+        ordered.Reverse();
+        return ordered;
     }
 
     private static bool IsWithin(double error, double tolerance, double target) =>
-        Math.Abs(error) <= tolerance + Math.Abs(target) * 1e-12;
+        Math.Abs(error) <= tolerance + 4 * (Math.BitIncrement(Math.Abs(target)) - Math.Abs(target));
+
+    // A job contains one named gear type. Flags-style comma lists change the
+    // geometry silently when read by the default enum converter.
+    private sealed class JobEnum<T> : JsonConverter<T> where T : struct, Enum
+    {
+        public override T Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String && reader.GetString() is string name &&
+                Enum.TryParse<T>(name, true, out var value) &&
+                string.Equals(Enum.GetName(value), name, StringComparison.OrdinalIgnoreCase))
+                return value;
+            throw new JsonException("Expected a single named gear type.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.ToString());
+    }
+
+    private sealed class JobNumber : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            double value = reader.GetDouble();
+            if (!double.IsFinite(value)) throw new JsonException("Number out of range.");
+            if (value == 0)
+            {
+                ReadOnlySpan<byte> token = reader.HasValueSequence ? reader.ValueSequence.ToArray() : reader.ValueSpan;
+                int exponent = token.IndexOfAny((byte)'e', (byte)'E');
+                if ((exponent < 0 ? token : token[..exponent]).ContainsAnyInRange((byte)'1', (byte)'9'))
+                    throw new JsonException("Number underflows to zero.");
+            }
+            return value;
+        }
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
+    }
 
     private static readonly JsonSerializerOptions JobOptions = new()
     {
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+        AllowDuplicateProperties = false,
+        Converters = { new JobEnum<WorkshopKind>(), new JobEnum<GearType>(), new JobNumber() }
     };
 
     internal static WorkshopJob ReadJob(string file)
     {
         using var stream = File.OpenRead(file);
+        return ReadJob(stream);
+    }
+
+    internal static WorkshopJob ReadJob(Stream stream)
+    {
         if (stream.Length > 32 * 1024)
             throw new InvalidDataException("Workshop job is too large.");
         WorkshopJob? job = JsonSerializer.Deserialize<WorkshopJob>(stream, JobOptions);
@@ -152,8 +229,8 @@ internal static class WorkshopEngine
             job.Teeth1 is < 3 or > MaximumGearTeeth ||
             !double.IsFinite(job.PressureAngle) || job.PressureAngle is <= 0 or >= MaximumPressureAngle ||
             job.Teeth2 is < 3 or > MaximumGearTeeth ||
-            (job.MeasuredDiameter is double diameter && !Positive(diameter)) ||
-            (job.MeasurementTolerance is double tolerance && (!double.IsFinite(tolerance) || tolerance < 0)))
+            (job.MeasuredDiameter is double diameter && (!Positive(diameter) || EstimateModule(job.Teeth1, diameter) == 0)) ||
+            (job.MeasurementTolerance is double tolerance && !Nonnegative(tolerance)))
             return false;
 
         bool hasTarget = job.TargetDistance.HasValue || job.TargetRatio.HasValue ||
@@ -188,7 +265,7 @@ internal static class WorkshopEngine
             job.RatioTolerance is not double deltaRatio || !Nonnegative(deltaRatio)))
             return false;
 
-        return job.Kind switch
+        bool validShape = job.Kind switch
         {
             WorkshopKind.ExternalSpur => job.ArrangementAngle is null &&
                 (job.MeasuredDiameter.HasValue == job.MeasurementTolerance.HasValue) &&
@@ -198,6 +275,19 @@ internal static class WorkshopEngine
             WorkshopKind.StraightBevel => job.Teeth2.HasValue && job.ArrangementAngle is >= MinimumArrangementAngle and <= 90 && job.MeasuredDiameter is null && job.MeasurementTolerance is null,
             _ => false
         };
+        if (!validShape) return false;
+
+        // Comparison builds both profiles. Reject an unusable job before replacing A or B.
+        try
+        {
+            GearEngine.Calculate(GearForJob(job)!);
+            if (job.Teeth2.HasValue) GearEngine.Calculate(GearForJob(job, second: true)!);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     internal static WorkshopJob FromSingleGear(GearInput gear) =>

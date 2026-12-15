@@ -9,28 +9,41 @@ public sealed class SpurProfile
 {
     public const string RootTreatment = "Below-base flanks use radial extensions to the root circle; root arcs are not cutter-generated fillets. Reference geometry only.";
 
-    public IReadOnlyList<GearPoint> Outline { get; }
-    public IReadOnlyList<GearPoint> LeftFlank { get; }
-    public IReadOnlyList<GearPoint> RightFlank { get; }
+    // Keep analytic geometry independent of the mesh resolution used by each consumer.
+    private sealed record Samples(IReadOnlyList<GearPoint> Outline, IReadOnlyList<GearPoint> Left, IReadOnlyList<GearPoint> Right);
+    private readonly Lazy<Samples> cad;
+    private readonly Lazy<Samples> preview;
+    public IReadOnlyList<GearPoint> Outline => cad.Value.Outline;
+    public IReadOnlyList<GearPoint> LeftFlank => cad.Value.Left;
+    public IReadOnlyList<GearPoint> RightFlank => cad.Value.Right;
+    internal IReadOnlyList<GearPoint> PreviewOutline => preview.Value.Outline;
     public double LowerFlankBaseAngle { get; }
     public double UpperFlankBaseAngle => -LowerFlankBaseAngle;
     public double ChordTolerance { get; }
     public double T1 { get; }
     public double T2 { get; }
 
-    private SpurProfile(List<GearPoint> outline, List<GearPoint> lowerFlank, List<GearPoint> upperFlank,
-        double halfBaseAngle, double chordTolerance, double t1, double t2)
+    private SpurProfile(double module, double halfBaseAngle, double t1, double t2, Func<double, Samples> sample)
     {
-        Outline = outline.AsReadOnly();
-        LeftFlank = lowerFlank.AsReadOnly();
-        RightFlank = upperFlank.AsReadOnly();
         LowerFlankBaseAngle = -halfBaseAngle;
-        ChordTolerance = chordTolerance;
+        ChordTolerance = Math.Min(0.01, module * 0.002);
+        cad = new(() => sample(ChordTolerance));
+        // Drawing quality follows the module. Only CAD needs the absolute 0.01 mm cap.
+        preview = module <= 5 ? cad : new(() => sample(module * 0.002));
         T1 = t1;
         T2 = t2;
     }
 
-    internal static SpurProfile Create(int teeth, double module, double pitchRadius, double baseRadius,
+    internal static bool IsFeasible(int teeth, double module, double pressureAngle)
+    {
+        double pitch = teeth * module;
+        double angle = Math.Atan(Math.Tan(pressureAngle * (Math.PI / 180)));
+        return Flanks(teeth, pitch / 2, pitch * Math.Cos(angle) / 2,
+            (pitch - 2.5 * module) / 2, (pitch + 2 * module) / 2).Valid;
+    }
+
+    private static (bool Valid, double HalfBase, double HalfStart, double HalfTip, double T1, double T2)
+        Flanks(int teeth, double pitchRadius, double baseRadius,
         double rootRadius, double tipRadius)
     {
         double toothStep = 2 * Math.PI / teeth;
@@ -41,10 +54,24 @@ public sealed class SpurProfile
         double halfBase = toothStep / 4 + InvoluteAngle(pitchT);
         double halfStart = halfBase - InvoluteAngle(t1);
         double halfTip = halfBase - InvoluteAngle(t2);
-        if (halfStart >= toothStep / 2 || halfTip <= 0)
-            throw new ArgumentException("The tooth flanks overlap at the tip or between adjacent roots.");
+        return (halfStart < toothStep / 2 && halfTip > 0, halfBase, halfStart, halfTip, t1, t2);
+    }
 
-        double tolerance = Math.Min(0.01, module * 0.002);
+    internal static SpurProfile Create(int teeth, double module, double pitchRadius, double baseRadius,
+        double rootRadius, double tipRadius)
+    {
+        var (valid, halfBase, halfStart, halfTip, t1, t2) = Flanks(teeth, pitchRadius, baseRadius, rootRadius, tipRadius);
+        if (!valid)
+            throw new ArgumentException("The tooth flanks overlap at the tip or between adjacent roots.", "profile");
+
+        return new SpurProfile(module, halfBase, t1, t2, tolerance =>
+            Sample(teeth, baseRadius, rootRadius, tipRadius, halfBase, halfStart, halfTip, t1, t2, tolerance));
+    }
+
+    private static Samples Sample(int teeth, double baseRadius, double rootRadius, double tipRadius,
+        double halfBase, double halfStart, double halfTip, double t1, double t2, double tolerance)
+    {
+        double toothStep = Math.Tau / teeth;
         // The maximum norm of the second derivative of the involute is rb*sqrt(1+t2²).
         // Linear interpolation over a parameter width h has error at most h²*max(|f''|)/8.
         double maxCurveDerivative = baseRadius * Math.Sqrt(1 + t2 * t2);
@@ -80,7 +107,7 @@ public sealed class SpurProfile
                 outline.Add(new GearPoint(point.X * cosine - point.Y * sine, point.X * sine + point.Y * cosine));
         }
 
-        return new SpurProfile(outline, lower, upper, halfBase, tolerance, t1, t2);
+        return new Samples(outline.AsReadOnly(), lower.AsReadOnly(), upper.AsReadOnly());
     }
 
     private static double InvoluteParameter(double radius, double baseRadius)

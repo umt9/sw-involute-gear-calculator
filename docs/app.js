@@ -28,6 +28,21 @@ const fields = [
 
 const displayNumber = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
 const workshopNumber = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 6 });
+const smallNumber = new Intl.NumberFormat("tr-TR", { maximumSignificantDigits: 4 });
+const scientificNumber = new Intl.NumberFormat("tr-TR", { notation: "scientific", maximumSignificantDigits: 5 });
+const maxDrawnTeeth = 240;
+const profileWarning = "Bu diş sayısı ve açıda diş yanakları çakışıyor. Windows kaydı için diş sayısını veya basınç açısını değiştirin.";
+
+function formatResult(key, value) {
+  if (value !== 0 && Math.abs(value) < 1e-9) return scientificNumber.format(value);
+  if (value !== 0 && Math.abs(value) < 0.01) return smallNumber.format(value);
+  return (key === "ratio" ? workshopNumber : displayNumber).format(value);
+}
+
+function formatMeasurement(value) {
+  if (value !== 0 && Math.abs(value) < 0.0001) return formatResult("measurement", value);
+  return workshopNumber.format(value);
+}
 // Keep the preferred and secondary list aligned with Windows WorkshopEngine.
 const metricModules = [
   0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7,
@@ -41,34 +56,61 @@ const csvNumber = new Intl.NumberFormat("tr-TR", {
 
 function parseDecimal(value) {
   const normalized = value.trim();
-  return /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(normalized)
-    ? Number(normalized.replace(",", "."))
-    : NaN;
+  if (!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(normalized)) return NaN;
+  const number = Number(normalized.replace(",", "."));
+  return !Number.isFinite(number) || (number === 0 && /[1-9]/.test(normalized)) ? NaN : number;
+}
+
+// A decimal or thousands separator in a tooth count is ambiguous (10.000 → 10).
+function parseTeeth(value, maximum) {
+  const digits = value.trim();
+  const teeth = Number(digits);
+  return /^[0-9]+$/.test(digits) && teeth >= 3 && teeth <= maximum ? teeth : NaN;
 }
 
 function measureGear(teeth, diameter, tolerance) {
+  // Subtract in integer units when the input round-trips exactly. Even the
+  // largest permitted diameter (10^6 mm) stays below 2^53 at this scale.
+  const scaled = Math.round(diameter * 1e9);
   return metricModules.map((module) => {
-    const expectedDiameter = module * (teeth + 2);
-    const error = expectedDiameter - diameter;
+    const microns = Math.round(module * 1000) * (teeth + 2);
+    const expectedDiameter = microns / 1000;
+    const error = scaled / 1e9 === diameter
+      ? (microns * 1e6 - scaled) / 1e9 : expectedDiameter - diameter;
     return {
       module, expectedDiameter, error,
-      withinTolerance: Math.abs(error) <= tolerance + diameter * 1e-12,
+      withinTolerance: Math.abs(error) <= tolerance,
     };
   }).sort((a, b) => Math.abs(a.error) - Math.abs(b.error)).slice(0, 8);
 }
 
+// Match the Windows SpurProfile checks before offering a .gearjob download.
+// Unit module is sufficient because only radius ratios affect flank angles.
+function hasSpurProfile(teeth, angle) {
+  const base = teeth * Math.cos(angle * Math.PI / 180);
+  function involute(diameter) {
+    const ratio = diameter / base;
+    const t = Math.sqrt(Math.max(0, (ratio - 1) * (ratio + 1)));
+    return t - Math.atan(t);
+  }
+  const halfBase = Math.PI / (2 * teeth) + involute(teeth);
+  return halfBase - involute(teeth - 2.5) < Math.PI / teeth &&
+    halfBase - involute(teeth + 2) > 0;
+}
+
 function createGearJob({ module, teeth1, teeth2, angle, diameter, tolerance }) {
   const validTeeth = (teeth) => Number.isInteger(teeth) && teeth >= 3 && teeth <= 2000;
-  if (!(module >= 0.000001 && module <= 10000 && validTeeth(teeth1) &&
-        angle > 0 && angle < 45)) {
+  if (!(Number.isFinite(module) && module >= 0.000001 && module <= 10000 && validTeeth(teeth1) &&
+        Number.isFinite(angle) && angle > 0 && angle < 45 && hasSpurProfile(teeth1, angle))) {
     return null;
   }
   const job = { Version: 1, Kind: "ExternalSpur", Module: module, Teeth1: teeth1, PressureAngle: angle };
   if (teeth2 !== undefined) {
-    if (!validTeeth(teeth2)) return null;
+    if (!validTeeth(teeth2) || !hasSpurProfile(teeth2, angle)) return null;
     job.Teeth2 = teeth2;
   } else {
-    if (!(diameter > 0 && diameter <= 1000000 && tolerance >= 0 && tolerance <= 1000000)) {
+    if (!(Number.isFinite(diameter) && diameter / (teeth1 + 2) > 0 && diameter <= 1000000 &&
+          Number.isFinite(tolerance) && tolerance >= 0 && tolerance <= 1000000)) {
       return null;
     }
     job.MeasuredDiameter = diameter;
@@ -90,7 +132,7 @@ function downloadFile(document, contents, type, name) {
 
 function saveGearJob(document, contents) {
   if (!contents) return;
-  if (typeof window.AndroidGearFiles?.saveGearJob === "function") {
+  if (window.AndroidGearFiles && typeof window.AndroidGearFiles.saveGearJob === "function") {
     window.AndroidGearFiles.saveGearJob(contents);
   } else {
     downloadFile(document, contents, "application/octet-stream", "disli-atolyesi.gearjob");
@@ -128,18 +170,20 @@ function setupMeasurement(document) {
     job = null;
     save.disabled = true;
     table.hidden = true;
-    rows.replaceChildren();
+    rows.textContent = "";
     summary.textContent = status.textContent = error.textContent = "";
     for (const input of inputs) input.removeAttribute("aria-invalid");
   }
 
   function measure() {
     clear();
-    const [diameter, teeth, tolerance, angle] = inputs.map((input) => parseDecimal(input.value));
+    const [diameter, teeth, tolerance, angle] = inputs.map((input, index) =>
+      index === 1 ? parseTeeth(input.value, 2000) : parseDecimal(input.value));
     const messages = [
-      diameter > 0 && diameter <= 1000000 ? "" : "Dış çap 0 ile 1.000.000 mm arasında olmalıdır.",
-      Number.isInteger(teeth) && teeth >= 3 && teeth <= 2000 ? "" : "3 ile 2.000 arasında tam diş sayısı girin.",
-      tolerance >= 0 && tolerance <= 1000000 ? "" : "Ölçüm toleransı 0 ile 1.000.000 mm arasında olmalıdır.",
+      diameter > 0 && diameter <= 1000000 && diameter / (teeth + 2) !== 0
+        ? "" : "Dış çap için 0’dan büyük ve en fazla 1000000 mm olan bir ölçü girin.",
+      Number.isInteger(teeth) ? "" : "Diş sayısı için sadece rakam kullanın (3–2000).",
+      tolerance >= 0 && tolerance <= 1000000 ? "" : "Ölçüm toleransı 0 ile 1000000 mm arasında olmalıdır.",
       angle > 0 && angle < 45 ? "" : "Basınç açısı 0° ile 45° arasında olmalıdır.",
     ];
     const invalid = messages.findIndex(Boolean);
@@ -150,14 +194,15 @@ function setupMeasurement(document) {
       return;
     }
     const candidates = measureGear(teeth, diameter, tolerance);
-    summary.textContent = `Ölçüden hesaplanan modül ${workshopNumber.format(diameter / (teeth + 2))} mm.`;
+    summary.textContent = `Ölçüden hesaplanan modül ${formatMeasurement(diameter / (teeth + 2))} mm.`;
     if (!candidates.some((candidate) => candidate.withinTolerance)) {
       summary.textContent += " Listelenen adayların tamamı tolerans dışında.";
     }
     function select(candidate) {
       job = createGearJob({ module: candidate.module, teeth1: teeth, angle, diameter, tolerance });
       save.disabled = !job;
-      status.textContent = candidate.withinTolerance ? "" : "Seçili modül ölçüm toleransının dışında.";
+      status.textContent = !job ? profileWarning :
+        candidate.withinTolerance ? "" : "Seçili modül ölçüm toleransının dışında.";
     }
     for (const [index, candidate] of candidates.entries()) {
       const row = rows.insertRow();
@@ -170,8 +215,8 @@ function setupMeasurement(document) {
       radio.addEventListener("change", () => select(candidate));
       choice.append(radio, workshopNumber.format(candidate.module) + " mm");
       row.insertCell().append(choice);
-      row.insertCell().textContent = workshopNumber.format(candidate.expectedDiameter) + " mm";
-      row.insertCell().textContent = workshopNumber.format(candidate.error) + " mm";
+      row.insertCell().textContent = formatMeasurement(candidate.expectedDiameter) + " mm";
+      row.insertCell().textContent = formatMeasurement(candidate.error) + " mm";
       row.insertCell().textContent = candidate.withinTolerance ? "Uygun" : "Dışında";
     }
     table.hidden = false;
@@ -212,8 +257,8 @@ function calculateGearPair(module, teeth1, teeth2, angle) {
   }
   const contactPath = contactSegment(d1) + contactSegment(d2);
   const sineSquared = sine ** 2;
-  const undercutGears = [teeth1, teeth2].flatMap((teeth, index) =>
-    teeth * sineSquared < 2 - 8 * Number.EPSILON ? [index + 1] : []);
+  const undercutGears = [1, 2].filter(index =>
+    (index === 1 ? teeth1 : teeth2) * sineSquared < 2 - 8 * Number.EPSILON);
 
   return {
     module, teeth1, teeth2, angle, d1, d2, da1, da2, df1, df2, db1, db2, center, pitch,
@@ -236,6 +281,9 @@ function createCsv(results) {
   const lines = fields.map(([key, label, unit]) =>
     [label, csvNumber.format(results[key]), unit].join(";"));
   const advisory = undercutAdvisory(results);
+  if (![results.teeth1, results.teeth2].every(z => hasSpurProfile(z, results.angle))) {
+    lines.push("Geometri uyarısı;Diş yanakları çakışıyor. Ölçüler teoriktir. Diş sayısını veya basınç açısını değiştirin.;");
+  }
   if (advisory) {
     lines.push(`Geometri uyarısı;${advisory};`);
   }
@@ -275,8 +323,8 @@ function renderDiagram(svg, graphics, result) {
 
   function gear(index, x, teeth, tip, root, pitch, base, phase) {
     const radius = pitch * scale / 2;
-    const hub = Math.max(2, radius * 0.16);
-    const outline = teeth <= 120
+    const hub = radius * 0.16;
+    const outline = teeth <= maxDrawnTeeth
       ? `<path class="gear-body gear-${index}" d="${gearOutline(teeth, root * scale / 2, tip * scale / 2, phase)}"/>`
       : `<circle class="gear-body gear-${index}" r="${tip * scale / 2}"/>`;
     return `<g transform="translate(${x} ${y})">
@@ -294,9 +342,14 @@ function renderDiagram(svg, graphics, result) {
     ${gear(2, x2, result.teeth2, result.da2, result.df2, result.d2, result.db2, Math.PI + Math.PI / result.teeth2)}
     <path class="centerline" d="M20 ${y}H580"/>
     <circle class="axis-mark" cx="${pitchPoint}" cy="${y}" r="3"/>
-    <text class="diagram-label" x="${Math.min(x1, width / 2 - 48)}" y="21" text-anchor="middle">Dişli 1 · ${result.teeth1} diş</text>
-    <text class="diagram-label" x="${Math.max(x2, width / 2 + 48)}" y="21" text-anchor="middle">Dişli 2 · ${result.teeth2} diş</text>
+    <text class="diagram-label" x="150" y="21" text-anchor="middle">Pinyon · ${result.teeth1} diş</text>
+    <text class="diagram-label" x="450" y="21" text-anchor="middle">Çark · ${result.teeth2} diş</text>
     <text class="diagram-label" x="${width / 2}" y="310" text-anchor="middle">a = ${displayNumber.format(result.center)} mm</text>`;
+}
+
+function diagramNote(teeth1, teeth2) {
+  const simplified = [teeth1 > maxDrawnTeeth && "Pinyon", teeth2 > maxDrawnTeeth && "Çark"].filter(Boolean);
+  return simplified.length ? `${simplified.join(" ve ")} için yalnızca çaplar gösteriliyor. ${maxDrawnTeeth} dişin üzerinde şema sadeleştirilir.` : "";
 }
 
 function setupCalculator(document) {
@@ -312,6 +365,7 @@ function setupCalculator(document) {
   const pairJobStatus = document.querySelector("#pair-job-status");
   const diagram = document.querySelector("#gear-diagram");
   const graphics = document.querySelector("#diagram-gears");
+  const note = document.querySelector("#diagram-note");
   const outputs = document.querySelectorAll("[data-result]");
   const presetButtons = document.querySelectorAll("[data-preset]");
   const inputs = [moduleInput, teeth1Input, teeth2Input, angleInput];
@@ -319,15 +373,16 @@ function setupCalculator(document) {
   let pairJob;
 
   function update() {
-    const values = inputs.map((input) => parseDecimal(input.value));
+    const values = [
+      parseDecimal(moduleInput.value), parseTeeth(teeth1Input.value, 10000),
+      parseTeeth(teeth2Input.value, 10000), parseDecimal(angleInput.value),
+    ];
     const [module, teeth1, teeth2, angle] = values;
     const messages = [
       Number.isFinite(module) && module >= 0.001 && module <= 10000
-        ? "" : "Modül 0,001 ile 10.000 mm arasında olmalıdır.",
-      Number.isInteger(teeth1) && teeth1 >= 3 && teeth1 <= 10000
-        ? "" : "Dişli 1 için 3 ile 10.000 arasında tam sayı girin.",
-      Number.isInteger(teeth2) && teeth2 >= 3 && teeth2 <= 10000
-        ? "" : "Dişli 2 için 3 ile 10.000 arasında tam sayı girin.",
+        ? "" : "Modül 0,001 ile 10000 mm arasında olmalıdır.",
+      Number.isInteger(teeth1) ? "" : "Pinyon diş sayısı için sadece rakam kullanın (3–10000).",
+      Number.isInteger(teeth2) ? "" : "Çark diş sayısı için sadece rakam kullanın (3–10000).",
       angle > 0 && angle < 90
         ? "" : "Basınç açısı 0° ile 90° arasında olmalıdır.",
     ];
@@ -353,11 +408,13 @@ function setupCalculator(document) {
     download.disabled = !result;
     pairJob = result ? createGearJob({ module, teeth1, teeth2, angle }) : null;
     downloadPairJob.disabled = !pairJob;
-    pairJobStatus.textContent = result && !pairJob
-      ? "Windows kaydı için her dişli en çok 2.000 diş, basınç açısı ise 0° ile 45° arasında olmalıdır."
-      : "";
+    pairJobStatus.textContent = !result || pairJob ? "" :
+      teeth1 > 2000 || teeth2 > 2000 || angle >= 45
+        ? "Windows kaydı için diş sayısı en fazla 2000, basınç açısı 45°’den küçük olmalıdır."
+        : profileWarning;
+    note.textContent = result ? diagramNote(teeth1, teeth2) : "";
     for (const output of outputs) {
-      const displayed = result ? displayNumber.format(result[output.dataset.result]) : "—";
+      const displayed = result ? formatResult(output.dataset.result, result[output.dataset.result]) : "—";
       if (output.textContent !== displayed) {
         output.textContent = displayed;
       }
@@ -365,7 +422,7 @@ function setupCalculator(document) {
     if (result) {
       renderDiagram(diagram, graphics, result);
     } else {
-      graphics.replaceChildren();
+      graphics.textContent = "";
     }
   }
 
@@ -374,6 +431,8 @@ function setupCalculator(document) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     update();
+    const invalid = inputs.find((input) => input.getAttribute("aria-invalid") === "true");
+    if (invalid) invalid.focus();
   });
 
   for (const button of presetButtons) {
@@ -391,7 +450,7 @@ function setupCalculator(document) {
       return;
     }
     const csv = createCsv(result);
-    if (typeof window.AndroidGearFiles?.saveCsv === "function") {
+    if (window.AndroidGearFiles && typeof window.AndroidGearFiles.saveCsv === "function") {
       window.AndroidGearFiles.saveCsv(csv);
       return;
     }
@@ -409,5 +468,6 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { calculateGearPair, createCsv, parseDecimal, measureGear, createGearJob };
+  module.exports = { calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
+    formatResult, diagramNote, renderDiagram, saveGearJob };
 }

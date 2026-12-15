@@ -2,7 +2,58 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { calculateGearPair, createCsv, parseDecimal, measureGear, createGearJob } = require("../docs/app.js");
+const { calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob,
+  formatResult, formatMeasurement, diagramNote, renderDiagram } = require("../docs/app.js");
+
+test("tiny module estimates and signed deviations do not round to zero", () => {
+  assert.equal(formatMeasurement(0.0001 / 2002), "0,00000004995");
+  assert.equal(formatMeasurement(-0.0000001), "-0,0000001");
+  assert.equal(formatMeasurement(0), "0");
+  assert.match(formatMeasurement(1e-20), /E-20$/);
+  assert.ok(Number.isNaN(parseDecimal("9".repeat(400))));
+  assert.ok(Number.isNaN(parseDecimal("0." + "0".repeat(400) + "1")));
+});
+
+test("tooth counts are digits only, with distinct calculation and export limits", () => {
+  for (const value of ["10.000", "10,000", "20,5", "20.0", "3e1", "20.000000000000001", "2", "-5", "", "   ", "10001"]) {
+    assert.ok(Number.isNaN(parseTeeth(value, 10000)), JSON.stringify(value));
+  }
+  assert.equal(parseTeeth(" 003 ", 10000), 3);
+  assert.equal(parseTeeth("10000", 10000), 10000);
+  assert.equal(parseTeeth("2000", 2000), 2000);
+  assert.ok(Number.isNaN(parseTeeth("2001", 2000)));
+});
+
+test("small ratios and diameters stay nonzero without losing standard precision", () => {
+  const result = calculateGearPair(2, 10000, 3, 20);
+  assert.equal(formatResult("ratio", result.ratio), "0,0003");
+  assert.equal(formatResult("ratio", 2), "2");
+  assert.equal(formatResult("db1", 0.00000013), "0,00000013");
+  assert.equal(formatResult("pitch", 2 * Math.PI), "6,283");
+  assert.ok(createCsv(result).includes("(z2/z1);0,0003;"));
+});
+
+test("diagram keeps tooth outlines through 240 and identifies simplified gears", () => {
+  for (const z of [120, 121, 240, 241, 10000]) {
+    const graphics = {};
+    renderDiagram({ setAttribute() {} }, graphics, calculateGearPair(2, 20, z, 20));
+    assert.ok(graphics.innerHTML.includes('<path class="gear-body gear-1"'));
+    assert.equal(graphics.innerHTML.includes('<path class="gear-body gear-2"'), z <= 240);
+    assert.equal(diagramNote(20, z).includes("Çark"), z > 240);
+    assert.doesNotMatch(graphics.innerHTML, /NaN|Infinity/);
+  }
+  assert.match(diagramNote(10000, 3), /Pinyon/);
+  assert.match(diagramNote(241, 241), /Pinyon ve Çark/);
+});
+
+test("incompatible profiles are blocked before Windows import for either member", () => {
+  const inputs = { module: 2, teeth1: 20, teeth2: 40, angle: 42 };
+  assert.equal(createGearJob({ ...inputs, teeth1: 4 }), null);
+  assert.equal(createGearJob({ ...inputs, teeth2: 4 }), null);
+  assert.equal(createGearJob({ module: 2, teeth1: 4, angle: 42, diameter: 12, tolerance: 0.1 }), null);
+  assert.equal(createGearJob({ ...inputs, angle: "20" }), null);
+  assert.equal(createGearJob({ ...inputs, module: "2" }), null);
+});
 
 test("calculates the geometry of the standard spur gear pair", () => {
   const result = calculateGearPair(2, 20, 40, 20);
@@ -62,6 +113,21 @@ test("matches Windows measurement ordering and tolerance boundaries", () => {
   assert.equal(measureGear(20, 44, 0.1)[0].module, 2);
   assert.equal(measureGear(20, 44.08, 0.08)[0].withinTolerance, true);
   assert.equal(measureGear(20, 44.08, 0.07)[0].withinTolerance, false);
+});
+
+test("rejects deviations beyond the limit without changing exact decimal ties", () => {
+  assert.equal(measureGear(2000, 100100.00000005, 0)[0].withinTolerance, false);
+  assert.equal(measureGear(20, 44.08000000001, 0.08)[0].withinTolerance, false);
+  assert.equal(measureGear(20, 43.92, 0.08)[0].withinTolerance, true);
+  assert.equal(measureGear(22, 2.4, 0)[0].error, 0);
+  assert.deepEqual(measureGear(20, 7.15, 0.55).slice(0, 2).map(c => [c.module, c.error, c.withinTolerance]),
+    [[0.3, -0.55, true], [0.35, 0.55, true]]);
+  assert.equal(createGearJob({ module: 2, teeth1: 20, angle: 20, diameter: Number.MIN_VALUE, tolerance: 0 }), null);
+});
+
+test("CSV warns about impossible flanks even without an undercut warning", () => {
+  assert.match(createCsv(calculateGearPair(2, 20, 40, 42)), /Diş yanakları çakışıyor/);
+  assert.doesNotMatch(createCsv(calculateGearPair(2, 20, 40, 20)), /çakışıyor/);
 });
 
 test("writes bounded single and pair jobs with the Windows schema", () => {

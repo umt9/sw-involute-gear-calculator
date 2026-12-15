@@ -39,8 +39,30 @@ public partial class WorkshopControl : UserControl
     public WorkshopControl()
     {
         InitializeComponent();
+        foreach (TextBox input in new[] { MeasureTeeth, MeasureDiameter, MeasureTolerance, MeasureAngle })
+            input.TextChanged += (_, _) =>
+            {
+                MeasureError.Text = "";
+                if (!_measurement.HasValue) return;
+                _measurement = null;
+                RefreshMeasurements();
+            };
+        foreach (TextBox input in new[] { PlanMin, PlanMax, PlanModule, PlanAngle, PlanDistance, PlanRatio,
+                     PlanDistanceTolerance, PlanRatioTolerance, PlanArrangementAngle })
+            input.TextChanged += (_, _) => ClearPlan();
+        PinionRight.Checked += (_, _) => ClearPlan();
+        PinionRight.Unchecked += (_, _) => ClearPlan();
         _ready = true;
         RefreshLanguage();
+    }
+
+    private void ClearPlan()
+    {
+        PlanError.Text = "";
+        if (!_plan.HasValue) return;
+        _plan = null;
+        _pairs.Clear();
+        RefreshPairs();
     }
 
     public void CompareCurrentGear(GearInput gear)
@@ -64,15 +86,13 @@ public partial class WorkshopControl : UserControl
     private sealed record ModuleRow(ModuleCandidate Candidate, string Module, string Diameter, string Error, string Status);
     private sealed record PairRow(PairCandidate Candidate, int Teeth1, int Teeth2, string Ratio, string Distance,
         string RatioError, string DistanceError, string Status);
-    private sealed record CompareRow(string Label, string A, string B, string Delta);
+    internal sealed record CompareRow(string Label, string A, string B, string Delta);
 
     private CultureInfo DisplayCulture => _isTurkish ? CultureInfo.GetCultureInfo("tr-TR") : CultureInfo.GetCultureInfo("en-US");
     private string L(string tr, string en) => _isTurkish ? tr : en;
-    private string F(double value) => value.ToString("0.######", DisplayCulture);
+    private string F(double value) => GearNumbers.Display(value, DisplayCulture);
     private string NumberOrDash(double? value) => value.HasValue ? F(value.Value) : "—";
-    private static bool ReadNumber(TextBox box, out double value) =>
-        double.TryParse(box.Text.Trim().Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint |
-            NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+    private static bool ReadNumber(TextBox box, out double value) => GearNumbers.TryRead(box.Text, out value);
 
     private static bool ReadPositive(TextBox box, out double value) =>
         ReadNumber(box, out value) && value > 0 && value <= 1_000_000;
@@ -81,23 +101,24 @@ public partial class WorkshopControl : UserControl
         ReadNumber(box, out value) && value >= 0 && value <= 1_000_000;
 
     private static bool ReadTeeth(TextBox box, int maximum, out int teeth) =>
-        int.TryParse(box.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out teeth)
-        && teeth >= 3 && teeth <= maximum;
+        GearNumbers.TryReadTeeth(box.Text, maximum, out teeth);
 
     private void Measure_Click(object sender, RoutedEventArgs e)
     {
-        MeasureError.Text = "";
-        if (!ReadTeeth(MeasureTeeth, WorkshopEngine.MaximumGearTeeth, out int teeth) ||
-            !ReadPositive(MeasureDiameter, out double diameter) ||
-            !ReadTolerance(MeasureTolerance, out double tolerance) ||
-            !ReadPositive(MeasureAngle, out double angle) || angle >= WorkshopEngine.MaximumPressureAngle)
-        {
-            MeasureError.Text = L("3–2.000 diş, pozitif çap, sıfır veya pozitif tolerans ve 0° ile 45° arasında basınç açısı girin.",
-                "Enter 3–2,000 teeth, a positive diameter, a nonnegative tolerance and a pressure angle between 0° and 45°.");
-            _measurement = null;
-        }
+        _measurement = null;
+        if (!ReadTeeth(MeasureTeeth, WorkshopEngine.MaximumGearTeeth, out int teeth))
+            MeasureError.Text = L("Diş sayısı için sadece rakam kullanın (3–2000).", "Enter 3–2000 teeth using digits only.");
+        else if (!ReadPositive(MeasureDiameter, out double diameter) || WorkshopEngine.EstimateModule(teeth, diameter) == 0)
+            MeasureError.Text = L("Dış çap 0 mm’den büyük ve en fazla 1000000 mm olmalı.", "Enter a positive diameter up to 1000000 mm.");
+        else if (!ReadTolerance(MeasureTolerance, out double tolerance))
+            MeasureError.Text = L("Çap toleransı 0–1000000 mm arasında olmalı.", "Enter a tolerance from 0 to 1000000 mm.");
+        else if (!ReadPositive(MeasureAngle, out double angle) || angle >= WorkshopEngine.MaximumPressureAngle)
+            MeasureError.Text = L("Basınç açısı 0°’den büyük ve 45°’den küçük olmalı.", "Enter a pressure angle above 0° and below 45°.");
         else
+        {
+            MeasureError.Text = "";
             _measurement = new(teeth, diameter, tolerance, angle);
+        }
         RefreshMeasurements();
     }
 
@@ -197,7 +218,7 @@ public partial class WorkshopControl : UserControl
         {
             _plan = new(kind, module, angle, arrangement, PinionRight.IsChecked == true, distance, ratio,
                 distanceTolerance, ratioTolerance, min, max);
-            _pairs = WorkshopEngine.Plan(kind, module, arrangement, distance, ratio, distanceTolerance, ratioTolerance, min, max);
+            _pairs = WorkshopEngine.Plan(kind, module, arrangement, distance, ratio, distanceTolerance, ratioTolerance, min, max, angle);
         }
         RefreshPairs();
     }
@@ -211,6 +232,14 @@ public partial class WorkshopControl : UserControl
             F(candidate.Distance), F(candidate.RatioError), F(candidate.DistanceError), MatchText(candidate.WithinTolerance))).ToList();
         PairGrid.ItemsSource = rows;
         PairGrid.SelectedItem = rows.Find(row => row.Candidate == selected) ?? rows.FirstOrDefault();
+        if (_plan is not null && rows.Count == 0)
+        {
+            PlanSummary.Text = L("Bu aralıkta çizilebilir bir çift yok. Diş sayısı aralığını veya basınç açısını değiştirin.",
+                "No drawable pair in this range. Change the tooth range or pressure angle.");
+            PairSave.IsEnabled = PairImport1.IsEnabled = PairImport2.IsEnabled = false;
+            PairDetails.Text = "";
+            return;
+        }
         PlanSummary.Text = _plan is null ? "" : rows.Any(row => row.Candidate.WithinTolerance)
             ? L("Her iki toleransa uyan çiftler önce gösterilir. Δ = hesaplanan − hedef. En iyi 30 aday.",
                 "Pairs within both tolerances are listed first. Δ = calculated − target. Top 30 candidates.")
@@ -225,17 +254,24 @@ public partial class WorkshopControl : UserControl
 
     private void ModuleSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        MeasureImport.IsEnabled = MeasureSave.IsEnabled = ModuleGrid.SelectedItem is ModuleRow && _measurement.HasValue;
+        WorkshopJob? job = SelectedMeasurement();
+        MeasureImport.IsEnabled = MeasureSave.IsEnabled = job is not null && WorkshopEngine.IsValidJob(job);
+        if (job is not null) MeasureError.Text = MeasureSave.IsEnabled ? "" : ProfileWarning;
     }
+
+    private string ProfileWarning => L("Diş yanakları çakışıyor. Diş sayısını veya basınç açısını değiştirin.",
+        "Tooth flanks overlap. Change the tooth count or pressure angle.");
 
     private void PairSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        PairCandidate? candidate = (PairGrid.SelectedItem as PairRow)?.Candidate;
-        PairSave.IsEnabled = candidate is not null && _plan.HasValue;
+        WorkshopJob? job = SelectedPair();
+        PairSave.IsEnabled = job is not null && WorkshopEngine.IsValidJob(job);
+        if (job is not null) PlanError.Text = PairSave.IsEnabled ? "" : ProfileWarning;
         PairImport1.IsEnabled = PairImport2.IsEnabled = PairSave.IsEnabled;
         PairDetails.Text = "";
-        if (candidate is null || _plan is not PlanRequest plan)
+        if (PairGrid.SelectedItem is not PairRow row || _plan is not PlanRequest plan)
             return;
+        var candidate = row.Candidate;
         PairDetails.Text = $"d₁ = {F(candidate.PitchDiameter1)} mm   d₂ = {F(candidate.PitchDiameter2)} mm";
         if (candidate.ConeAngle1.HasValue && candidate.ConeAngle2.HasValue)
             PairDetails.Text += $"   δ₁ = {F(candidate.ConeAngle1.Value)}°   δ₂ = {F(candidate.ConeAngle2.Value)}°";
@@ -292,7 +328,7 @@ public partial class WorkshopControl : UserControl
             WorkshopEngine.WriteJob(dialog.FileName, job);
             feedback.Text = L("Kayıt kaydedildi.", "Job saved.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             feedback.Text = L("Kayıt kaydedilemedi. Dosya yolunu ve yazma izinlerini kontrol edin.",
                 "Could not save the job. Check the path and write permissions.");
@@ -308,26 +344,30 @@ public partial class WorkshopControl : UserControl
     private void OpenJob(bool baseline)
     {
         var dialog = new OpenFileDialog { Filter = JobFilter, DefaultExt = JobExtension, CheckFileExists = true };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
-            return;
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
+            LoadJob(dialog.FileName, baseline);
+    }
+
+    internal void LoadJob(string path, bool baseline)
+    {
         try
         {
-            WorkshopJob job = WorkshopEngine.ReadJob(dialog.FileName);
+            WorkshopJob job = WorkshopEngine.ReadJob(path);
             if (baseline)
             {
                 _jobA = job;
-                _jobAPath = dialog.FileName;
+                _jobAPath = path;
                 _jobAIsCurrent = false;
             }
             else
             {
                 _jobB = job;
-                _jobBPath = dialog.FileName;
+                _jobBPath = path;
             }
             CompareError.Text = "";
             RefreshComparison();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             CompareError.Text = L("Dosya açılamadı veya kayıt biçimi desteklenmiyor.", "The file could not be opened or the job format is unsupported.");
         }
@@ -335,7 +375,7 @@ public partial class WorkshopControl : UserControl
 
     private void RefreshComparison()
     {
-        JobAName.Text = _jobAIsCurrent ? L("Tek Dişli ekranındaki tasarım", "Design from Single Gear")
+        JobAName.Text = _jobAIsCurrent ? L($"Tek Dişli’den kopya (z={_jobA?.Teeth1})", $"Single Gear snapshot (z={_jobA?.Teeth1})")
             : Path.GetFileName(_jobAPath) ?? "—";
         JobBName.Text = Path.GetFileName(_jobBPath) ?? "—";
         JobAImport.IsEnabled = _jobA is not null;
@@ -404,6 +444,18 @@ public partial class WorkshopControl : UserControl
             b?.SingleGear is { Type: GearType.Internal } internalB ? internalB.PipeDiameter : null);
         Add(T("Diameter"), a?.MeasuredDiameter, b?.MeasuredDiameter);
         Add(T("MeasurementTolerance"), a?.MeasurementTolerance, b?.MeasurementTolerance);
+        static ModuleCandidate? Measured(WorkshopJob? job) =>
+            job is { MeasuredDiameter: double diameter, MeasurementTolerance: double tolerance }
+                ? WorkshopEngine.Measurement(job.Module, job.Teeth1, diameter, tolerance) : null;
+        var ma = Measured(a);
+        var mb = Measured(b);
+        if (ma != null || mb != null)
+        {
+            Add(L("Beklenen − ölçülen çap (mm)", "Expected − measured diameter (mm)"), ma?.Error, mb?.Error);
+            rows.Add(new(L("Ölçüm toleransı", "Measurement tolerance"),
+                ma == null ? "—" : MatchText(ma.WithinTolerance),
+                mb == null ? "—" : MatchText(mb.WithinTolerance), "—"));
+        }
         CompareGrid.ItemsSource = rows;
     }
 

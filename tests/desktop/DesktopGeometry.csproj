@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../GearCalculator/GearEngine.cs" Link="GearEngine.cs" />
+    <Compile Include="../../GearCalculator/GearNumbers.cs" Link="GearNumbers.cs" />
     <Compile Include="../../GearCalculator/SpurProfile.cs" Link="SpurProfile.cs" />
     <Compile Include="../../GearCalculator/SpurDxf.cs" Link="SpurDxf.cs" />
   </ItemGroup>

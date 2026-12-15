@@ -1,12 +1,13 @@
 (() => {
   const root = document.documentElement;
   const preferenceQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  root.dataset.systemTheme = preferenceQuery.matches ? "dark" : "light";
   const storageKey = "gear-calculator-theme";
 
   try {
     const saved = window.localStorage.getItem(storageKey);
     if (saved === "light" || saved === "dark") root.dataset.theme = saved;
-  } catch {
+  } catch (error) {
     // System colors remain available when storage is blocked.
   }
 
@@ -18,6 +19,7 @@
     const isDark = () => root.dataset.theme === "dark" || (!root.dataset.theme && preferenceQuery.matches);
 
     function updateControl() {
+      root.dataset.systemTheme = preferenceQuery.matches ? "dark" : "light";
       const dark = isDark();
       const next = dark ? "Açık" : "Koyu";
       label.textContent = next;
@@ -31,13 +33,14 @@
       root.dataset.theme = theme;
       try {
         window.localStorage.setItem(storageKey, theme);
-      } catch {
+      } catch (error) {
         // The active choice still takes effect for this page.
       }
       updateControl();
     });
 
-    preferenceQuery.addEventListener("change", updateControl);
+    if (preferenceQuery.addEventListener) preferenceQuery.addEventListener("change", updateControl);
+    else preferenceQuery.addListener(updateControl);
     updateControl();
     toggle.hidden = false;
   });

@@ -26,11 +26,19 @@ Web hesabı, profil kaydırmasız ve standart tam diş yüksekliğine sahip dı�
 
 C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Yayımlanan 3.1.1 sürümünün konik dişli hesabı 45° koni açısı varsayar.
 
-### Windows 3.2.0 çalışma kopyası
+### 3.2.1 çalışma kopyası
+
+Yukarıdaki indirme bağlantıları yayımlanmış 3.1.1 sürümüne aittir. Aşağıdaki özellikler yerel çalışma kopyasındadır.
+
+- Diş sayılarını ayırıcı olmadan yazın. Örneğin `1000` geçerlidir, `1.000` reddedilir. Modül ve ölçülerde virgül veya nokta kullanılabilir.
+- Web ve Android'de **Dişli Çifti** ekranı 3–10000 dişi destekler. Şema 240 dişe kadar dişleri çizer. Daha büyük dişlilerde yalnızca çapları gösterir.
+- **Ölçüden Tanı** ekranında dış çapı, diş sayısını ve toleransı girin. Önerilen modülü seçin. Her iki ekrandan **Windows kaydı** ile alınan `.gearjob` dosyasını Windows'ta **Atölye Araçları → Kayıtları Karşılaştır** ekranında açın. Windows için sınırlar 3–2000 diş ve 0° < α < 45° olup çakışan düz dişli profilleri kaydedilemez.
 
 - **Tek Dişli** ekranında basınç açısını, helis açısını veya konik dişlinin bölüm konisi açısını girin. Önizlemede ölçeği ve referans dairelerini açarak çapları inceleyin.
 - **SOLIDWORKS** panelinden X/Y ifadelerini kopyalayın. Dış düz dişlide T1/T2 aralığı ve yanağı yerleştirme açısı da bulunur. **DXF dışa aktar** milimetre birimli, kapalı dış düz dişli konturu üretir. Kontur, kesici takım kök radyüsü, mil deliği ve kama yuvası için ayrı modelleme gerektiren bir CAD referansıdır.
 - **Atölye Araçları** üzerinden ölçülen dış çap ve diş sayısından modül adaylarını bulun, hedef ölçü ve toleranslara göre dişli çifti seçin ve iki yerel `.gearjob` kaydını karşılaştırın.
+- Çift araması, seçilen basınç açısında yanakları çakışan dış düz dişlileri eler. İç dişli düzeninde bu kontrol yalnızca pinyona uygulanır. Sonuçlar nominal ölçülere dayanır. Yük taşıma ve diş girişimi ayrıca doğrulanmalıdır.
+- Ölçüm kaydını açtığınızda beklenen çapla ölçülen çap arasındaki farkı ve tolerans kararını görürsünüz. Eşit uzaklıktaki standart modüllerde küçük modül önce listelenir.
 
 Mevcut [v3.0.0 Windows x64 ZIP paketini](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.0.0/GearCalculator-v3.0.0-win-x64.zip) kullanıyorsanız paketin tamamını çıkarıp içindeki GearCalculator.exe dosyasını açın.
 
@@ -53,5 +61,29 @@ Web örneğini açmak için `docs/index.html` dosyasını bir tarayıcıda açı
 ```sh
 node --test tests/web-calculator.test.js
 ```
+
+Windows'ta proje kökünden geometri, kayıt, arayüz ve platformlar arası aktarım kontrollerini çalıştırabilirsiniz. Son örnekte yeni bir geçici klasör kullanılır. Android paketini sınamak için `export-jobs.js` komutuna ikinci argüman olarak APK'dan çıkarılan `assets/app.js` yolunu verin. Bu kontrol dosya seçicinin JavaScript tarafını taklit eder. Gerçek cihazda dosya kaydetmeyi ayrıca kontrol edin.
+
+```powershell
+dotnet run --project tests/desktop/DesktopGeometry.csproj -c Release
+$samples = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+node tests/export-jobs.js $samples
+dotnet run --project tests/workshop/WorkshopTests.csproj -c Release -- $samples
+dotnet run --project tests/windows/WindowsChecks.csproj -c Release -- $samples
+```
+
+Android aktarımını sınamak için m=2, 20° ve 20/40 dişli çiftini `pair-0.gearjob`, 20 dişli ve 44,08 ±0,08 mm ölçümü seçili modül 2 ile `measurement.gearjob` olarak ayrı bir klasöre alın. Son komutta bu klasörü kullanın. WPF testi iki dosyayı karşılaştırma ekranında açar ve sonucu denetler. Windows dosya seçicisini otomatikleştirmez.
+
+### Tekrarlanabilir çapraz test
+
+Sabit başlangıç değeriyle 11.248 dişli çifti ve 2.006 ölçüm oluşturun. Altı ölçüm özellikle tolerans sınırlarını ve eşit uzaklıktaki adayları sınar. Windows motoru geçerli web kayıtlarını kendi dosya okuyucusuyla açar. İki tarafta profil reddi, çaplar, adım, oran, merkez mesafesi, oyulma uyarısı ve modül sıralaması karşılaştırılır. Sayısal fark sınırı, beklenen değerin mutlak değeri ile 1’in büyük olanının 10⁻¹⁰ katıdır.
+
+```powershell
+$cases = Join-Path ([IO.Path]::GetTempPath()) "$([guid]::NewGuid()).ndjson"
+node tests/stress/cases.js $cases
+dotnet run --project tests/stress/StressChecks.csproj -c Release -- $cases
+```
+
+Test ayrıca 80 aramada ilk 30 sonucu tam sıralamayla karşılaştırır, önizleme ve CAD konturlarının yönü ile çaplarını denetler. Performans değerleri makine yüküne göre değişir. Bellek ölçüsü işlem başına yönetilen bellek tahsisidir. Çizim örnekleri gerektiğinde üretilir. DXF, ekrandaki sadeleştirmeden bağımsız olarak yüksek çözünürlüklü dış profili kullanır.
 
 **English** · The Windows app calculates individual gear dimensions and generates parametric involute equations for SOLIDWORKS. The browser calculator compares a standard external spur gear pair, draws a schematic, and exports the inputs and dimensions as CSV. [Open the web calculator](https://umt9.github.io/sw-involute-gear-calculator/)

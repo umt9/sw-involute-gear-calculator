@@ -1,33 +1,55 @@
 :root {
-  color-scheme: light dark;
-  --background: light-dark(#f4f1e9, #101c1b);
-  --paper: light-dark(#fffcf5, #182725);
-  --ink: light-dark(#172f2e, #edf4ee);
-  --muted: light-dark(#415854, #b6ccc4);
-  --line: light-dark(#d5d8cc, #405a54);
-  --teal: light-dark(#185b55, #a0ded0);
-  --teal-light: light-dark(#acd5c9, #2c685e);
-  --rust: light-dark(#9e462d, #ffc0a6);
-  --rust-light: light-dark(#ebc5ae, #854630);
-  --control-background: light-dark(#fffef9, #14211e);
-  --control-line: light-dark(#84968a, #708c85);
-  --action-ink: light-dark(#fff, #102a25);
-  --action-hover: light-dark(#114641, #c1ecdf);
-  --selected-background: light-dark(#e6eee4, #29443d);
-  --selected-line: light-dark(#a7bcad, #7caba0);
-  --advisory-background: light-dark(#faf0e6, #381f1a);
-  --advisory-ink: light-dark(#773820, #ffd5c7);
-  --drawing-background: light-dark(#eaf0e9, #152420);
-  --drawing-grid: light-dark(#22564d14, #8ed7c420);
-  --key-result-background: light-dark(#eff1e8, #213732);
+  color-scheme: light;
+  --background: #f4f1e9;
+  --paper: #fffcf5;
+  --ink: #172f2e;
+  --muted: #415854;
+  --line: #d5d8cc;
+  --teal: #185b55;
+  --teal-light: #acd5c9;
+  --rust: #9e462d;
+  --rust-light: #ebc5ae;
+  --control-background: #fffef9;
+  --control-line: #84968a;
+  --action-ink: #fff;
+  --action-hover: #114641;
+  --selected-background: #e6eee4;
+  --selected-line: #a7bcad;
+  --advisory-background: #faf0e6;
+  --advisory-ink: #773820;
+  --drawing-background: #eaf0e9;
+  --drawing-grid: #22564d14;
+  --key-result-background: #eff1e8;
   --mono: "IBM Plex Mono", Consolas, monospace;
   font-family: system-ui, sans-serif;
   color: var(--ink);
   background: var(--background);
 }
 
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"],
+:root[data-system-theme="dark"]:not([data-theme]) {
+  color-scheme: dark;
+  --background: #101c1b;
+  --paper: #182725;
+  --ink: #edf4ee;
+  --muted: #b6ccc4;
+  --line: #405a54;
+  --teal: #a0ded0;
+  --teal-light: #2c685e;
+  --rust: #ffc0a6;
+  --rust-light: #854630;
+  --control-background: #14211e;
+  --control-line: #708c85;
+  --action-ink: #102a25;
+  --action-hover: #c1ecdf;
+  --selected-background: #29443d;
+  --selected-line: #7caba0;
+  --advisory-background: #381f1a;
+  --advisory-ink: #ffd5c7;
+  --drawing-background: #152420;
+  --drawing-grid: #8ed7c420;
+  --key-result-background: #213732;
+}
 
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
@@ -37,7 +59,7 @@ button:disabled { cursor: default; opacity: .55; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
 
-.shell { width: min(100% - 2rem, 72rem); margin-inline: auto; }
+.shell { width: calc(100% - 2rem); max-width: 72rem; margin: 0 auto; }
 .site-header { border-bottom: 1px solid var(--line); }
 .masthead, .drawing-header, .results-header {
   display: flex;
@@ -91,6 +113,7 @@ h3 { font-size: .85rem; }
 .input-panel, .results { padding: clamp(1rem, 3.4vw, 1.5rem); }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem .65rem; margin-block: 1.2rem; }
 .fields label { display: block; color: var(--muted); font-size: .82rem; font-weight: 650; }
+#measure-form label[for="measured-diameter"], #measure-form label[for="measurement-tolerance"] { grid-column: 1 / -1; }
 .symbol { color: var(--teal); font: .85em var(--mono); white-space: nowrap; }
 .control {
   display: flex;
@@ -136,7 +159,9 @@ h3 { font-size: .85rem; }
 .module-choice { display: flex; align-items: center; gap: .3rem; min-height: 2.1rem; color: var(--teal); }
 .module-choice input { margin: 0; accent-color: var(--teal); }
 
-.drawing-panel { display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+.drawing-panel { display: grid; grid-template-rows: auto 1fr auto auto; overflow: hidden; }
+#diagram-note { font-size: .8rem; line-height: 1.5; color: var(--muted); background: var(--drawing-background); }
+#diagram-note:not(:empty) { padding: .6rem 1rem; border-top: 1px solid var(--line); }
 .drawing-header { padding: .9rem 1rem; }
 .drawing-header > span { color: var(--muted); font: .7rem var(--mono); text-align: right; }
 .drawing {
@@ -182,12 +207,62 @@ th:not(:first-child), td { text-align: right; }
 td[colspan] { text-align: center; }
 .basis { margin-top: .85rem; color: var(--muted); font-size: .76rem; line-height: 1.5; }
 
+@media (max-width: 32rem) {
+  .key-results { grid-template-columns: 1fr; }
+  .key-results div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; }
+  .key-results dd { margin: 0; }
+  .fields { align-items: end; }
+  .chips button, .export-button, .tool-nav a { min-height: 2.75rem; }
+  .export-actions { width: 100%; justify-content: flex-start; }
+  .export-actions button { flex: 1; justify-content: center; }
+  .diagram-label { font-size: 21px; }
+  .legend { gap: .5rem .75rem; font-size: .73rem; }
+  table { font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .results table, #module-options:not([hidden]), tbody { display: block; }
+  /* Preserve the real column headings for screen readers. */
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .25rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+  tbody th, tbody td, tbody td[colspan] { border: 0; padding: 0; text-align: left; }
+  tbody th, tbody td[colspan] { grid-column: 1 / -1; }
+  tbody td::before { display: block; color: var(--muted); font-size: .73rem; margin-bottom: .12rem; }
+  .results td:nth-child(2):not([colspan])::before { content: "Pinyon (mm)"; }
+  .results td:nth-child(3)::before { content: "Çark (mm)"; }
+  .results td[colspan]::after { content: " mm"; }
+  .results output { white-space: nowrap; }
+  #module-options tr { grid-template-columns: 1fr auto; align-items: center; }
+  #module-options td:first-child { grid-area: 1 / 1; }
+  #module-options td:last-child { grid-area: 1 / 2; text-align: right; }
+  #module-options td:last-child::before { content: "Tolerans"; }
+  #module-options td:nth-child(2), #module-options td:nth-child(3) {
+    grid-column: 1 / -1; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem;
+  }
+  #module-options td:nth-child(2)::before { content: "Dış çap"; }
+  #module-options td:nth-child(3)::before { content: "Çap farkı"; }
+  #module-options tr:has(input:checked) { background: var(--selected-background); padding-inline: .55rem; border-radius: .5rem; }
+  .module-choice { min-height: 2.75rem; gap: .55rem; font-weight: 700; }
+  .module-choice input { width: 1.1rem; height: 1.1rem; }
+}
+
 @media (min-width: 48rem) {
-  .shell { width: min(100% - 4rem, 72rem); }
+  .shell { width: calc(100% - 4rem); }
   .workbench { grid-template-columns: minmax(19rem, .72fr) minmax(0, 1.5fr); }
   .drawing-header, .legend { padding-inline: 1.25rem; }
   .key-results { gap: .75rem; }
   .key-results div { padding: .75rem 1rem; }
   .key-results dt { font-size: .82rem; }
   th, td { padding-inline: .65rem; }
+}
+
+@media (min-width: 48rem) and (max-width: 62rem) {
+  #measure .workbench { grid-template-columns: 1fr; }
+  #measure-form label[for] { grid-column: auto; }
+}
+
+/* WebView versions shipped with Android 8 lack clamp() and flex gap. */
+@supports not (width: clamp(1px, 2vw, 3px)) {
+  .intro { padding: 1.4rem 0 1.5rem; }
+  h1 { font-size: 2.15rem; }
+  .input-panel, .results { padding: 1rem; }
+  .header-actions > * + *, .brand-mark + * { margin-left: .5rem; }
+  #gear-diagram { height: 14rem; }
 }

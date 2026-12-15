@@ -38,7 +38,7 @@ public partial class MainWindow : Window
     }
 
     private string T(string turkish, string english) => IsTurkish ? turkish : english;
-    private string N(double value) => value.ToString("0.######", DisplayCulture);
+    private string N(double value) => GearNumbers.Display(value, DisplayCulture);
 
     private void BtnTheme_Click(object sender, RoutedEventArgs e)
     {
@@ -110,21 +110,16 @@ public partial class MainWindow : Window
         txtKeyWidth.Text = Optional(gear.KeywayWidth);
         txtKeyDepth.Text = Optional(gear.KeywayDepth);
         txtPipeDia.Text = Optional(gear.PipeDiameter);
-        txtHelixAngle.Text = Optional(gear.HelixAngle);
+        txtHelixAngle.Text = gear.Type == GearType.Helical ? Exact(gear.HelixAngle) : Optional(gear.HelixAngle);
         txtBevel.Text = Exact(gear.BevelPitchAngle);
         OpenWorkshop(false);
         CalculateGear();
     }
 
-    private static bool TryNumber(string text, out double value) =>
-        double.TryParse(text.Trim().Replace(',', '.').Replace('−', '-'), NumberStyles.AllowDecimalPoint |
-            NumberStyles.AllowLeadingSign | NumberStyles.AllowExponent,
-            CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
-
     private double ReadNumber(TextBox input, string label, bool optional = false)
     {
         if (optional && string.IsNullOrWhiteSpace(input.Text)) return 0;
-        if (TryNumber(input.Text, out double value)) return value;
+        if (GearNumbers.TryRead(input.Text, out double value)) return value;
         throw new ArgumentException(T($"{label}: Geçerli bir sayı girin.", $"{label}: Enter a valid number."));
     }
 
@@ -152,6 +147,12 @@ public partial class MainWindow : Window
         panelPipe.Visibility = type == GearType.Internal ? Visibility.Visible : Visibility.Collapsed;
         panelShaft.Visibility = type == GearType.Internal ? Visibility.Collapsed : Visibility.Visible;
         panelBevel.Visibility = type == GearType.Bevel ? Visibility.Visible : Visibility.Collapsed;
+        bool helical = type is GearType.Helical or GearType.Internal;
+        lblModule.Text = helical ? T("Normal modül (mm)", "Normal module (mm)") : T("Modül (mm)", "Module (mm)");
+        lblPressure.Text = helical ? T("Normal basınç açısı αₙ (°)", "Normal pressure angle αₙ (°)") :
+            T("Basınç açısı α (°)", "Pressure angle α (°)");
+        AutomationProperties.SetName(txtModule, lblModule.Text);
+        AutomationProperties.SetName(txtPressure, lblPressure.Text);
     }
 
     private void cmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -166,9 +167,8 @@ public partial class MainWindow : Window
         lblMainTitle.Text = T("Dişli girdileri", "Gear inputs");
         lblGearType.Text = T("Dişli tipi", "Gear type");
         lblBasicParams.Text = T("Temel parametreler", "Basic parameters");
-        lblModule.Text = T("Modül (mm)", "Module (mm)");
+        UpdateGearFields();
         lblTeeth.Text = T("Diş sayısı", "Teeth count");
-        lblPressure.Text = T("Basınç açısı α (°)", "Pressure angle α (°)");
         lblBevel.Text = T("Bölüm konisi açısı δ (°)", "Pitch cone angle δ (°)");
         lblHelixAngle.Text = T("Helis açısı β (°) · + sağ / − sol", "Helix angle β (°) · + right / − left");
         lblWidth.Text = T("Diş genişliği B (mm)", "Face width B (mm)");
@@ -252,15 +252,15 @@ public partial class MainWindow : Window
         {
             var type = (GearType)cmbGearType.SelectedIndex;
             var module = ReadNumber(txtModule, lblModule.Text);
-            var teeth = ReadNumber(txtTeeth, lblTeeth.Text);
-            if (teeth != Math.Truncate(teeth) || teeth < 3 || teeth > int.MaxValue)
-                throw new ArgumentException(T("Diş sayısı en az 3 olan bir tam sayı olmalıdır.", "Teeth count must be an integer of at least 3."));
-            var input = new GearInput(type, module, (int)teeth,
+            if (!GearNumbers.TryReadTeeth(txtTeeth.Text, GearEngine.MaximumGearTeeth, out int teeth))
+                throw new ArgumentException(T("Diş sayısı için sadece rakam kullanın (3–2000).",
+                    "Enter 3–2000 teeth using digits only."));
+            var input = new GearInput(type, module, teeth,
                 Width: ReadNumber(txtWidth, lblWidth.Text, optional: true),
                 Bore: type == GearType.Internal ? 0 : ReadNumber(txtBore, lblBore.Text, optional: true),
                 KeywayWidth: type == GearType.Internal ? 0 : ReadNumber(txtKeyWidth, lblKeyWidth.Text, optional: true),
                 KeywayDepth: type == GearType.Internal ? 0 : ReadNumber(txtKeyDepth, lblKeyDepth.Text, optional: true),
-                HelixAngle: type is GearType.Helical or GearType.Internal ? ReadNumber(txtHelixAngle, lblHelixAngle.Text, optional: true) : 0,
+                HelixAngle: type is GearType.Helical or GearType.Internal ? ReadNumber(txtHelixAngle, lblHelixAngle.Text, optional: type == GearType.Internal) : 0,
                 PipeDiameter: type == GearType.Internal ? ReadNumber(txtPipeDia, lblPipeDia.Text, optional: true) : 0,
                 PressureAngle: ReadNumber(txtPressure, lblPressure.Text),
                 BevelPitchAngle: type == GearType.Bevel ? ReadNumber(txtBevel, lblBevel.Text) : 45);
@@ -271,7 +271,22 @@ public partial class MainWindow : Window
         }
         catch (ArgumentException ex)
         {
-            lblValidation.Text = T("Girdileri kontrol edin. ", "Check the inputs. ") + ex.Message;
+            lblValidation.Text = ex.ParamName switch
+            {
+                nameof(GearInput.Module) => T("Modül 0,000001–10000 mm arasında olmalı.", "Enter a module from 0.000001 to 10000 mm."),
+                nameof(GearInput.PressureAngle) => T("Basınç açısı 0°’den büyük ve 45°’den küçük olmalı.", "Enter a pressure angle above 0° and below 45°."),
+                nameof(GearInput.HelixAngle) => T("Helis açısı −90° ile 90° arasında olmalı. Sınırlar hariç.", "Enter a helix angle strictly between −90° and 90°."),
+                nameof(GearInput.BevelPitchAngle) => T("Koni açısı 0°’den büyük ve 90°’den küçük olmalı.", "Enter a cone angle above 0° and below 90°."),
+                nameof(GearInput.Bore) => T("Mil deliği çapı negatif olamaz ve diş dibi çapından küçük olmalı.", "The bore must be nonnegative and smaller than the root diameter."),
+                nameof(GearInput.PipeDiameter) => T("Boru dış çapını boş bırakın veya diş dibi çapından büyük girin.", "Leave the pipe diameter blank or enter more than the root diameter."),
+                nameof(GearInput.Width) => T("Diş genişliği negatif olamaz.", "Face width cannot be negative."),
+                nameof(GearInput.KeywayWidth) or nameof(GearInput.KeywayDepth) => T(
+                    "Kama için mil deliği ve pozitif ölçüler girin. Genişlik delik çapından küçük olmalı ve köşeler diş dibi dairesi içinde kalmalı.",
+                    "Enter a bore and positive keyway dimensions. The slot must be narrower than the bore and fit within the root circle."),
+                "profile" => T("Diş yanakları çakışıyor. Diş sayısını veya basınç açısını değiştirin.",
+                    "Tooth flanks overlap. Change the tooth count or pressure angle."),
+                _ => ex.Message
+            };
         }
     }
 
@@ -444,9 +459,10 @@ public partial class MainWindow : Window
             var geometry = new StreamGeometry();
             using (var context = geometry.Open())
             {
-                context.BeginFigure(View(spur.Outline[0]), true, true);
-                for (int i = 1; i < spur.Outline.Count; i++)
-                    context.LineTo(View(spur.Outline[i]), true, false);
+                var points = spur.PreviewOutline;
+                context.BeginFigure(View(points[0]), true, true);
+                for (int i = 1; i < points.Count; i++)
+                    context.LineTo(View(points[i]), true, false);
             }
             geometry.Freeze();
             shape = geometry;

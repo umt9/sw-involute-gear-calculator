@@ -42,6 +42,9 @@ public class GearData
 public static class GearEngine
 {
     private const double RadiansPerDegree = Math.PI / 180;
+    internal const int MaximumGearTeeth = 2000;
+
+    private static readonly double UndercutThreshold = 2 - 8 * (Math.BitIncrement(1d) - 1d);
 
     public static GearData Calculate(GearInput input) => Calculate(input, input.Type.ToString());
 
@@ -110,7 +113,8 @@ public static class GearEngine
             T1 = profile?.T1,
             T2 = profile?.T2,
             SpurProfile = profile,
-            UndercutRisk = profile != null && input.Teeth < 2 / Math.Pow(Math.Sin(normalAngle), 2),
+            // At 30° and 8 teeth the mathematical limit is exactly met.
+            UndercutRisk = profile != null && input.Teeth * Math.Pow(Math.Sin(normalAngle), 2) < UndercutThreshold,
             SwEquationX = $"X(t) = {radius} * (cos(t) + t * sin(t))",
             SwEquationY = $"Y(t) = {radius} * (sin(t) - t * cos(t))"
         };
@@ -121,7 +125,7 @@ public static class GearEngine
         if (!Enum.IsDefined(input.Type)) throw new ArgumentException("Unknown gear type.", nameof(input.Type));
         if (!double.IsFinite(input.Module) || input.Module < 0.000001 || input.Module > 10000)
             throw new ArgumentException("Module must be between 0.000001 and 10000 mm.", nameof(input.Module));
-        if (input.Teeth is < 3 or > 2000)
+        if (input.Teeth is < 3 or > MaximumGearTeeth)
             throw new ArgumentException("Teeth must be between 3 and 2000.", nameof(input.Teeth));
         if (!double.IsFinite(input.PressureAngle) || input.PressureAngle <= 0 || input.PressureAngle >= 45)
             throw new ArgumentException("Pressure angle must be between 0 and 45 degrees (exclusive).", nameof(input.PressureAngle));

@@ -75,11 +75,12 @@
           <span>Ölçek temsili</span>
         </div>
         <div class="drawing">
-          <svg id="gear-diagram" viewBox="0 0 680 320" role="img" aria-labelledby="diagram-title">
+          <svg id="gear-diagram" viewBox="0 0 600 320" role="img" aria-labelledby="diagram-title" aria-describedby="diagram-note">
             <title id="diagram-title">Pinyon ve çarkın kavrama şeması</title>
             <g id="diagram-gears"></g>
           </svg>
         </div>
+        <p id="diagram-note" role="status"></p>
         <ul class="legend" aria-label="Şema göstergeleri">
           <li><span class="swatch first" aria-hidden="true"></span>Pinyon</li>
           <li><span class="swatch second" aria-hidden="true"></span>Çark</li>
@@ -127,8 +128,8 @@
           <form id="measure-form" novalidate>
             <div class="fields">
               <label for="measured-diameter">Dış çap <span class="control"><input id="measured-diameter" type="text" inputmode="decimal" value="44" required><span>mm</span></span></label>
-              <label for="measured-teeth">Diş sayısı <span class="control"><input id="measured-teeth" type="text" inputmode="numeric" value="20" required></span></label>
               <label for="measurement-tolerance">Ölçüm toleransı <span class="control"><input id="measurement-tolerance" type="text" inputmode="decimal" value="0,1" required><span>mm</span></span></label>
+              <label for="measured-teeth">Diş sayısı <span class="control"><input id="measured-teeth" type="text" inputmode="numeric" value="20" required></span></label>
               <label for="measured-angle">Basınç açısı <span class="control"><input id="measured-angle" type="text" inputmode="decimal" value="20" required><span>°</span></span></label>
             </div>
             <button class="primary" type="submit">Modülleri bul</button>

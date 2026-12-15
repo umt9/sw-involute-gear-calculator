@@ -3,10 +3,12 @@ package com.umt9.gearcalculator;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -43,6 +45,10 @@ public final class MainActivity extends Activity {
 
         int background = getColor(R.color.app_background);
         webView = new WebView(this);
+        if (usesLegacyAndroid8WebView()) {
+            // WebView 69 on API 26 can leave opaque black tiles over the drawing.
+            webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
         webView.setBackgroundColor(background);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -86,6 +92,25 @@ public final class MainActivity extends Activity {
     private static boolean isLocal(Uri uri) {
         return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
                 && uri.getUserInfo() == null && uri.getPort() == -1;
+    }
+
+    private static boolean usesLegacyAndroid8WebView() {
+        if (Build.VERSION.SDK_INT != 26) {
+            return false;
+        }
+
+        PackageInfo provider = WebView.getCurrentWebViewPackage();
+        if (provider == null || provider.versionName == null) {
+            return false;
+        }
+        String version = provider.versionName;
+        int separator = version.indexOf('.');
+        String majorVersion = separator < 0 ? version : version.substring(0, separator);
+        try {
+            return Integer.parseInt(majorVersion) <= 69;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
     }
 
     private final class LocalPageClient extends WebViewClient {

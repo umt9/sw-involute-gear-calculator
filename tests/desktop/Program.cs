@@ -11,6 +11,17 @@ Near(37.58770483143634, spur.BaseDiameter);
 Near(0, spur.T1!.Value);
 Near(Math.Sqrt(Math.Pow(22 / spur.BaseRadius, 2) - 1), spur.T2!.Value);
 Check(!spur.UndercutRisk, "20 teeth at 20° should clear the rack undercut threshold.");
+Check(!GearEngine.Calculate(standard with { Teeth = 8, PressureAngle = 30 }).UndercutRisk,
+    "The exact 30° limit must agree with the web calculator.");
+foreach (string invalid in new[] { "", " ", "10.000", "20.0", "1,000", "20,5", "+20", "2e1", "2", "2001" })
+    Check(!GearNumbers.TryReadTeeth(invalid, 2000, out _), $"Ambiguous count accepted: {invalid}");
+Check(GearNumbers.TryReadTeeth(" 2000 ", 2000, out int count) && count == 2000, "Upper tooth count.");
+Check(GearNumbers.TryReadTeeth("003", 2000, out count) && count == 3, "Lower tooth count.");
+foreach (string malformed in new[] { "1e-400", "1e400", "3,", "3.", "1.2.3", "", "NaN", "∞" })
+    Check(!GearNumbers.TryRead(malformed, out _), $"Invalid decimal accepted: {malformed}");
+Check(GearNumbers.TryRead("−2,5", out double negative) && negative == -2.5, "Turkish decimal input");
+Check(GearNumbers.TryRead("0e-30", out double zero) && zero == 0, "Zero");
+Check(GearNumbers.Display(0.0001 / 2002, System.Globalization.CultureInfo.InvariantCulture) != "0", "Nonzero estimate");
 var undercut = GearEngine.Calculate(standard with { Teeth = 12 });
 Check(undercut.UndercutRisk, "12 teeth at 20° should flag rack undercut risk.");
 var high = GearEngine.Calculate(standard with { Teeth = 60 });
@@ -22,6 +33,8 @@ foreach (var gear in new[] { spur, undercut, high, GearEngine.Calculate(standard
 GearData helical = GearEngine.Calculate(new GearInput(GearType.Helical, 3, 12, HelixAngle: -30));
 Near(41.569219381653056, helical.PitchDiameter);
 Near(22.795877258858475, helical.TransversePressureAngle);
+Near(3 * Math.PI, helical.Pitch);
+Near(3 * Math.PI / Math.Cos(30 * degrees), helical.TransversePitch);
 Near(helical.PitchDiameter * Math.Cos(helical.TransversePressureAngle * degrees), helical.BaseDiameter);
 Check(helical.T1 is null && helical.SpurProfile is null, "Only external spur gears have reference profiles.");
 
@@ -42,6 +55,8 @@ Reject(() => GearEngine.Calculate(standard with { PressureAngle = 45 }));
 Reject(() => GearEngine.Calculate(standard with { HelixAngle = 90 }));
 Reject(() => GearEngine.Calculate(standard with { Teeth = 4, PressureAngle = 42 }));
 Reject(() => GearEngine.Calculate(standard with { Bore = 35 }));
+Reject(() => GearEngine.Calculate(standard with { Bore = 36 }));
+Near(34.99, GearEngine.Calculate(standard with { Bore = 34.99 }).Bore);
 Reject(() => GearEngine.Calculate(standard with { Bore = 20, KeywayWidth = 10, KeywayDepth = 10 }));
 Reject(() => GearEngine.Calculate(new GearInput(GearType.Internal, 2, 40, PipeDiameter: 80)));
 Reject(() => GearEngine.Calculate(new GearInput(GearType.Bevel, 2, 20, BevelPitchAngle: 0)));
@@ -130,7 +145,7 @@ static void ValidateProfile(GearData gear)
         GearPoint b = path[(i + 1) % path.Count];
         double delta = Math.Atan2(a.X * b.Y - a.Y * b.X, a.X * b.X + a.Y * b.Y);
         Check(double.IsFinite(a.X) && double.IsFinite(a.Y) && a != b, "Vertices must be finite and consecutive distinct.");
-        Check(delta >= -1e-12 && delta < Math.PI / teeth, "Boundary must occupy successive angular sectors.");
+        Check(delta >= -1e-12 && delta <= Math.PI / teeth + 1e-12, "Boundary must occupy successive angular sectors.");
         accumulatedAngle += delta;
     }
     Near(2 * Math.PI, accumulatedAngle);
