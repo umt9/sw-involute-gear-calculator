@@ -232,41 +232,52 @@ function setupMeasurement(document) {
   measure();
 }
 
-function calculateGearPair(module, teeth1, teeth2, angle) {
+// Shared scalar expressions. Run node shared/generate.js after changing them.
+function spurLayout(module, teeth1, teeth2) {
+  if (!(module > 0 && module <= 10000 && teeth1 >= 3 && teeth1 <= 10000 && teeth2 >= 3 && teeth2 <= 10000 && teeth1 % 1 === 0 && teeth2 % 1 === 0)) throw new RangeError("Invalid spur pair");
+  const d1 = module * teeth1;
+  const d2 = module * teeth2;
+  const center = (d1 + d2) / 2;
+  const ratio = teeth2 / teeth1;
+  return { d1, d2, center, ratio };
+}
+
+function contactSegment(module, diameter, sine) {
+  // Rationalized tangent difference avoids cancellation for short contact paths.
+  const tangent = diameter / 2 * sine;
+  const increase = module * (diameter + module);
+  return increase / (Math.sqrt(tangent * tangent + increase) + tangent);
+}
+
+function spurGeometry(module, teeth1, teeth2, angle) {
+  if (!(angle > 0 && angle < 90)) throw new RangeError("Invalid pressure angle");
+  const { d1, d2, center, ratio } = spurLayout(module, teeth1, teeth2);
   const radians = angle * Math.PI / 180;
   const cosine = Math.cos(radians);
   const sine = Math.sin(radians);
-  const d1 = module * teeth1;
-  const d2 = module * teeth2;
   const da1 = d1 + 2 * module;
   const da2 = d2 + 2 * module;
   const df1 = d1 - 2.5 * module;
   const df2 = d2 - 2.5 * module;
   const db1 = d1 * cosine;
   const db2 = d2 * cosine;
-  const center = (d1 + d2) / 2;
   const pitch = Math.PI * module;
-  // Rationalize the difference between the addendum and reference-circle
-  // tangent lengths so subtraction stays accurate when the contact path is small.
-  function contactSegment(diameter) {
-    const radius = diameter / 2;
-    const referenceTangent = radius * sine;
-    const squaredIncrease = module * (diameter + module);
-    return squaredIncrease /
-      (Math.sqrt(referenceTangent ** 2 + squaredIncrease) + referenceTangent);
-  }
-  const contactPath = contactSegment(d1) + contactSegment(d2);
-  const sineSquared = sine ** 2;
+  const toothThickness = pitch / 2;
+  const contactPath = contactSegment(module, d1, sine) + contactSegment(module, d2, sine);
+  const contactRatio = contactPath / (pitch * cosine);
+  const sineSquared = sine * sine;
+  return { d1, d2, da1, da2, df1, df2, db1, db2, center, pitch, ratio, toothThickness, contactRatio, sineSquared };
+}
+
+function calculateGearPair(module, teeth1, teeth2, angle) {
+  if (![module, teeth1, teeth2, angle].every(Number.isFinite)) throw new RangeError("Invalid spur input");
+  const geometry = spurGeometry(module, teeth1, teeth2, angle);
+  const sineSquared = geometry.sineSquared;
+  delete geometry.sineSquared;
   const undercutGears = [1, 2].filter(index =>
     (index === 1 ? teeth1 : teeth2) * sineSquared < 2 - 8 * Number.EPSILON);
 
-  return {
-    module, teeth1, teeth2, angle, d1, d2, da1, da2, df1, df2, db1, db2, center, pitch,
-    ratio: teeth2 / teeth1,
-    toothThickness: pitch / 2,
-    contactRatio: contactPath / (pitch * cosine),
-    undercutGears,
-  };
+  return Object.assign({ module, teeth1, teeth2, angle, undercutGears }, geometry);
 }
 
 function undercutAdvisory(result) {

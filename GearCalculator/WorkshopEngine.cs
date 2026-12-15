@@ -64,11 +64,17 @@ internal static class WorkshopEngine
     {
         // KHK Gear Technical Reference, ch. 4: reference cylinders and pitch cones.
         double radians = angle * Math.PI / 180;
-        double ratio = (double)teeth2 / teeth1;
-        double transverseModule = kind == WorkshopKind.ParallelHelical ? module / Math.Cos(radians) : module;
-        double d1 = transverseModule * teeth1;
-        double d2 = transverseModule * teeth2;
-        double distance = kind == WorkshopKind.InternalSpur ? (d2 - d1) / 2 : (d1 + d2) / 2;
+        double d1, d2, distance, ratio;
+        if (kind == WorkshopKind.ExternalSpur)
+            (d1, d2, distance, ratio) = SpurPair.spurLayout(module, teeth1, teeth2);
+        else
+        {
+            ratio = (double)teeth2 / teeth1;
+            double transverseModule = kind == WorkshopKind.ParallelHelical ? module / Math.Cos(radians) : module;
+            d1 = transverseModule * teeth1;
+            d2 = transverseModule * teeth2;
+            distance = kind == WorkshopKind.InternalSpur ? (d2 - d1) / 2 : (d1 + d2) / 2;
+        }
         double? cone1 = null;
         double? cone2 = null;
 

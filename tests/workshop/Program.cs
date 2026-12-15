@@ -11,6 +11,19 @@ static void Near(double expected, double actual, string message) =>
     Require(Math.Abs(expected - actual) <= Math.Max(1, Math.Abs(expected)) * 1e-10,
         $"{message}. Expected {expected}, observed {actual}.");
 
+var reference = SpurPair.spurGeometry(2, 20, 40, 20);
+Require(reference is { d1: 40, d2: 80, center: 60, ratio: 2 }, "Alpha 1 reference pair.");
+Near(1.6351859635714592, reference.contactRatio, "Reference contact ratio");
+foreach (var (z1, z2) in new[] { (20.5, 40d), (20d, 40.5) })
+{
+    try
+    {
+        SpurPair.spurGeometry(2, z1, z2, 20);
+        throw new InvalidOperationException("Accepted fractional teeth.");
+    }
+    catch (ArgumentException) { }
+}
+
 var measure = WorkshopEngine.Measure(20, 44.08, 0.08).First();
 Near(2, measure.Module, "Nearest metric module");
 Near(-0.08, measure.Error, "Signed measurement residual");

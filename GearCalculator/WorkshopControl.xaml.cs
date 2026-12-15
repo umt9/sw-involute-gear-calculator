@@ -406,10 +406,8 @@ public partial class WorkshopControl : UserControl
         Add(T("PressureAngle"), a?.PressureAngle, b?.PressureAngle);
         Add("z₁", a?.Teeth1, b?.Teeth1);
         Add("z₂", a?.Teeth2, b?.Teeth2);
-        var a1 = JobGeometry(a);
-        var b1 = JobGeometry(b);
-        var a2 = JobGeometry(a, true);
-        var b2 = JobGeometry(b, true);
+        var (a1, a2) = JobGeometry(a);
+        var (b1, b2) = JobGeometry(b);
         Add(L("Bölüm çapı d₁ (mm)", "Pitch diameter d₁ (mm)"), a1?.PitchDiameter, b1?.PitchDiameter);
         Add(L("Diş üstü çapı da₁ (mm)", "Tip diameter da₁ (mm)"), a1?.OuterDiameter, b1?.OuterDiameter);
         Add(L("Diş dibi çapı df₁ (mm)", "Root diameter df₁ (mm)"), a1?.RootDiameter, b1?.RootDiameter);
@@ -472,8 +470,24 @@ public partial class WorkshopControl : UserControl
         _ => KindName(job.Kind)
     };
 
-    private static GearData? JobGeometry(WorkshopJob? job, bool second = false) =>
-        job is not null && WorkshopEngine.GearForJob(job, second) is GearInput gear ? GearEngine.Calculate(gear) : null;
+    private static (GearData? First, GearData? Second) JobGeometry(WorkshopJob? job)
+    {
+        if (job == null) return (null, null);
+        if (job is { Kind: WorkshopKind.ExternalSpur, Teeth2: int z2 })
+        {
+            var pair = SpurPair.spurGeometry(job.Module, job.Teeth1, z2, job.PressureAngle);
+            // Comparison needs reference diameters only. Import still builds the CAD profile.
+            static GearData Diameters(double d, double da, double df, double db) => new()
+            {
+                Type = GearType.Spur, PitchDiameter = d, OuterDiameter = da, RootDiameter = df, BaseDiameter = db
+            };
+            return (Diameters(pair.d1, pair.da1, pair.df1, pair.db1),
+                Diameters(pair.d2, pair.da2, pair.df2, pair.db2));
+        }
+        GearData? Read(bool second) => WorkshopEngine.GearForJob(job, second) is GearInput gear
+            ? GearEngine.Calculate(gear) : null;
+        return (Read(false), Read(true));
+    }
 
     private static GearInput? ShaftGear(WorkshopJob? job) =>
         job?.SingleGear is { Type: not GearType.Internal } gear ? gear : null;

@@ -154,6 +154,11 @@ foreach (string line in File.ReadLines(args[0]))
     if (valid != (serialized is not null))
         throw new InvalidOperationException($"Profile mismatch at {z1}/{z2}, m={job.Module}, angle={job.PressureAngle}");
     var pair = WorkshopEngine.Geometry(job.Kind, job.Module, z1, z2, 0);
+    var common = SpurPair.spurGeometry(job.Module, z1, z2, job.PressureAngle);
+    Near(Get("contactRatio"), common.contactRatio, "Contact ratio");
+    Near(Get("toothThickness"), common.toothThickness, "Tooth thickness");
+    Near(Get("db1"), common.db1, "Shared base d1");
+    Near(Get("db2"), common.db2, "Shared base d2");
     Near(Get("ratio"), pair.Ratio, "Ratio");
     Near(Get("center"), pair.Distance, "Center");
     if (!valid) { rejected++; continue; }

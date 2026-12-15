@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../GearCalculator/SpurPair.g.cs" Link="SpurPair.g.cs"/>
     <Compile Include="../../GearCalculator/WorkshopEngine.cs" Link="WorkshopEngine.cs"/>
     <Compile Include="../../GearCalculator/GearEngine.cs" Link="GearEngine.cs"/>
     <Compile Include="../../GearCalculator/SpurProfile.cs" Link="SpurProfile.cs"/>

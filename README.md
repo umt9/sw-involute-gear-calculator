@@ -26,6 +26,12 @@ Web hesabı, profil kaydırmasız ve standart tam diş yüksekliğine sahip dı�
 
 C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Yayımlanan 3.1.1 sürümünün konik dişli hesabı 45° koni açısı varsayar.
 
+### 3.3.0 Alpha 1
+
+Dış düz dişli çiftinin hesap kaynağı `docs/app.js` içindeki `spurLayout`, `contactSegment` ve `spurGeometry` fonksiyonlarıdır. Web ve Android bu kodu doğrudan kullanır. Windows için `node shared/generate.js` ile C# karşılığını üretin. Formülleri değiştirdiğinizde yalnızca bu üç fonksiyondaki ortak sayısal ifadeleri düzenleyin. Üretilen dosyayı da commit edin.
+
+Ön sürüm R3 kayıtlarını açar. Diğer dişli türleri ve CAD profili mevcut motoru kullanmaya devam eder.
+
 ### 3.2.1 çalışma kopyası
 
 Yukarıdaki indirme bağlantıları yayımlanmış 3.1.1 sürümüne aittir. Aşağıdaki özellikler yerel çalışma kopyasındadır.
@@ -59,6 +65,7 @@ dotnet publish GearCalculator/GearCalculator.csproj -c Release -r win-x64 --self
 Web örneğini açmak için `docs/index.html` dosyasını bir tarayıcıda açın. Hesap testleri için Node.js kullanın.
 
 ```sh
+node shared/generate.js --check
 node --test tests/web-calculator.test.js
 ```
 

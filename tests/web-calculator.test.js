@@ -55,6 +55,11 @@ test("incompatible profiles are blocked before Windows import for either member"
   assert.equal(createGearJob({ ...inputs, module: "2" }), null);
 });
 
+test("shared engine rejects fractional teeth on either gear", () => {
+  assert.throws(() => calculateGearPair(2, 20.5, 40, 20), RangeError);
+  assert.throws(() => calculateGearPair(2, 20, 40.5, 20), RangeError);
+});
+
 test("calculates the geometry of the standard spur gear pair", () => {
   const result = calculateGearPair(2, 20, 40, 20);
   assert.equal(result.ratio, 2);
