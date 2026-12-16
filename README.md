@@ -28,7 +28,9 @@ C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekle
 
 ### 3.3.0 Alpha 1
 
-Dış düz dişli çiftinin hesap kaynağı `docs/app.js` içindeki `spurLayout`, `contactSegment` ve `spurGeometry` fonksiyonlarıdır. Web ve Android bu kodu doğrudan kullanır. Windows için `node shared/generate.js` ile C# karşılığını üretin. Formülleri değiştirdiğinizde yalnızca bu üç fonksiyondaki ortak sayısal ifadeleri düzenleyin. Üretilen dosyayı da commit edin.
+Dış düz dişli çiftinin hesap kaynağı `docs/app.js` içindeki `spurLayout`, `contactSegment`, `spurGeometry` ve `hasFlankClearance` fonksiyonlarıdır. Web ve Android bu kodu doğrudan kullanır. Windows için `node shared/generate.js` ile C# karşılığını üretin. Formülleri değiştirdiğinizde yalnızca bu fonksiyonlardaki ortak sayısal ifadeleri düzenleyin. Üretilen dosyayı da commit edin.
+
+Yanakların uçta veya kökte sayısal olarak çakışmasını önlemek için ortak kontrol 10⁻¹² radyanlık bir eşik kullanır. Bu değer üretim boşluğunu belirlemez. Web testleri üretilen Windows dosyasının güncelliğini de denetler.
 
 Ön sürüm R3 kayıtlarını açar. Diğer dişli türleri ve CAD profili mevcut motoru kullanmaya devam eder.
 
@@ -83,7 +85,7 @@ Android aktarımını sınamak için m=2, 20° ve 20/40 dişli çiftini `pair-0.
 
 ### Tekrarlanabilir çapraz test
 
-Sabit başlangıç değeriyle 11.248 dişli çifti ve 2.006 ölçüm oluşturun. Altı ölçüm özellikle tolerans sınırlarını ve eşit uzaklıktaki adayları sınar. Windows motoru geçerli web kayıtlarını kendi dosya okuyucusuyla açar. İki tarafta profil reddi, çaplar, adım, oran, merkez mesafesi, oyulma uyarısı ve modül sıralaması karşılaştırılır. Sayısal fark sınırı, beklenen değerin mutlak değeri ile 1’in büyük olanının 10⁻¹⁰ katıdır.
+Sabit başlangıç değeriyle 11.293 dişli çifti ve 2.006 ölçüm oluşturun. 45 çift profil sınırının iki yanını ve sınırın kendisini denetler. Altı ölçüm özellikle tolerans sınırlarını ve eşit uzaklıktaki adayları sınar. Windows motoru geçerli web kayıtlarını kendi dosya okuyucusuyla açar. İki tarafta profil reddi, çaplar, adım, oran, merkez mesafesi, oyulma uyarısı ve modül sıralaması karşılaştırılır. Sayısal fark sınırı, beklenen değerin mutlak değeri ile 1’in büyük olanının 10⁻¹⁰ katıdır.
 
 ```powershell
 $cases = Join-Path ([IO.Path]::GetTempPath()) "$([guid]::NewGuid()).ndjson"

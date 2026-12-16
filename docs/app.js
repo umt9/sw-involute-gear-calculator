@@ -84,7 +84,13 @@ function measureGear(teeth, diameter, tolerance) {
   }).sort((a, b) => Math.abs(a.error) - Math.abs(b.error)).slice(0, 8);
 }
 
-// Match the Windows SpurProfile checks before offering a .gearjob download.
+// Shared with Windows. This is an angular roundoff guard in radians, not
+// manufacturing backlash. Reject numerically indistinguishable flank edges.
+function hasFlankClearance(teeth, halfStart, halfTip) {
+  const angularGuard = 1e-12;
+  return Math.PI / teeth - halfStart > angularGuard && halfTip > angularGuard;
+}
+
 // Unit module is sufficient because only radius ratios affect flank angles.
 function hasSpurProfile(teeth, angle) {
   const base = teeth * Math.cos(angle * Math.PI / 180);
@@ -94,8 +100,7 @@ function hasSpurProfile(teeth, angle) {
     return t - Math.atan(t);
   }
   const halfBase = Math.PI / (2 * teeth) + involute(teeth);
-  return halfBase - involute(teeth - 2.5) < Math.PI / teeth &&
-    halfBase - involute(teeth + 2) > 0;
+  return hasFlankClearance(teeth, halfBase - involute(teeth - 2.5), halfBase - involute(teeth + 2));
 }
 
 function createGearJob({ module, teeth1, teeth2, angle, diameter, tolerance }) {
@@ -234,7 +239,7 @@ function setupMeasurement(document) {
 
 // Shared scalar expressions. Run node shared/generate.js after changing them.
 function spurLayout(module, teeth1, teeth2) {
-  if (!(module > 0 && module <= 10000 && teeth1 >= 3 && teeth1 <= 10000 && teeth2 >= 3 && teeth2 <= 10000 && teeth1 % 1 === 0 && teeth2 % 1 === 0)) throw new RangeError("Invalid spur pair");
+  if (!(module >= 0.000001 && module <= 10000 && teeth1 >= 3 && teeth1 <= 10000 && teeth2 >= 3 && teeth2 <= 10000 && teeth1 % 1 === 0 && teeth2 % 1 === 0)) throw new RangeError("Invalid spur pair");
   const d1 = module * teeth1;
   const d2 = module * teeth2;
   const center = (d1 + d2) / 2;

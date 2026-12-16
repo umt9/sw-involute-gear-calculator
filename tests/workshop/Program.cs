@@ -11,6 +11,17 @@ static void Near(double expected, double actual, string message) =>
     Require(Math.Abs(expected - actual) <= Math.Max(1, Math.Abs(expected)) * 1e-10,
         $"{message}. Expected {expected}, observed {actual}.");
 
+Require(!WorkshopEngine.IsValidJob(new WorkshopJob(1, WorkshopKind.ExternalSpur,
+    2, 3, 3, 25.688861963808705, null, false)), "Collapsed flank should be blocked.");
+Require(WorkshopEngine.IsValidJob(new WorkshopJob(1, WorkshopKind.ExternalSpur,
+    2, 3, 3, 25.688860963808705, null, false)), "Nearby valid pair must remain usable.");
+try
+{
+    SpurPair.spurGeometry(double.Epsilon, 20, 40, 20);
+    throw new InvalidOperationException("Subnormal module accepted.");
+}
+catch (ArgumentException) { }
+
 var reference = SpurPair.spurGeometry(2, 20, 40, 20);
 Require(reference is { d1: 40, d2: 80, center: 60, ratio: 2 }, "Alpha 1 reference pair.");
 Near(1.6351859635714592, reference.contactRatio, "Reference contact ratio");

@@ -7,7 +7,7 @@ internal static class SpurPair
 {
     internal static (double d1, double d2, double center, double ratio) spurLayout(double module, double teeth1, double teeth2)
     {
-        if (!(module > 0 && module <= 10000 && teeth1 >= 3 && teeth1 <= 10000 && teeth2 >= 3 && teeth2 <= 10000 && teeth1 % 1 == 0 && teeth2 % 1 == 0)) throw new ArgumentException("Invalid spur pair");
+        if (!(module >= 0.000001 && module <= 10000 && teeth1 >= 3 && teeth1 <= 10000 && teeth2 >= 3 && teeth2 <= 10000 && teeth1 % 1 == 0 && teeth2 % 1 == 0)) throw new ArgumentException("Invalid spur pair");
         double d1 = module * teeth1;
         double d2 = module * teeth2;
         double center = (d1 + d2) / 2;
@@ -42,5 +42,11 @@ internal static class SpurPair
         double contactRatio = contactPath / (pitch * cosine);
         double sineSquared = sine * sine;
         return (d1, d2, da1, da2, df1, df2, db1, db2, center, pitch, ratio, toothThickness, contactRatio, sineSquared);
+    }
+
+    internal static bool hasFlankClearance(double teeth, double halfStart, double halfTip)
+    {
+        double angularGuard = 1e-12;
+        return Math.PI / teeth - halfStart > angularGuard && halfTip > angularGuard;
     }
 }

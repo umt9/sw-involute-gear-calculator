@@ -54,7 +54,7 @@ public sealed class SpurProfile
         double halfBase = toothStep / 4 + InvoluteAngle(pitchT);
         double halfStart = halfBase - InvoluteAngle(t1);
         double halfTip = halfBase - InvoluteAngle(t2);
-        return (halfStart < toothStep / 2 && halfTip > 0, halfBase, halfStart, halfTip, t1, t2);
+        return (SpurPair.hasFlankClearance(teeth, halfStart, halfTip), halfBase, halfStart, halfTip, t1, t2);
     }
 
     internal static SpurProfile Create(int teeth, double module, double pitchRadius, double baseRadius,

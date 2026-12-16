@@ -29,6 +29,12 @@ function pair(m, a, b, angle) {
   emit({ ...result, job });
 }
 
+// At the old acceptance boundary JS and .NET could disagree by an ulp.
+for (const [z, angle] of [[3, 25.688861963808705], [20, 35.97670313159743], [2000, 32.18278050930668]]) {
+  for (const m of [0.000001, 0.1, 1.375, 2, 10000]) {
+    for (const offset of [-0.000001, 0, 0.000001]) pair(m, z, z, angle + offset);
+  }
+}
 for (const m of [0.001, 0.1, 1.375, 2, 50, 10000]) {
   for (const angle of [0.000001, 14.5, 20, 25, 30, 35, 42, 44.999999]) {
     for (const a of [3, 4, 7, 8, 17, 18, 20, 121, 240, 241, 1000, 1999, 2000]) {

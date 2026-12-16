@@ -55,6 +55,28 @@ test("incompatible profiles are blocked before Windows import for either member"
   assert.equal(createGearJob({ ...inputs, module: "2" }), null);
 });
 
+test("Windows formulas are in sync with the browser and APK source", () => {
+  require("node:child_process").execFileSync(process.execPath,
+    [require.resolve("../shared/generate.js"), "--check"]);
+});
+
+test("rejects collapsed profiles on both sides of the gear pair", () => {
+  for (const [teeth, angle] of [[3, 25.688861963808705], [20, 35.97670313159743], [2000, 32.18278050930668]]) {
+    const pair = { module: 2, teeth1: teeth, teeth2: teeth, angle };
+    assert.equal(createGearJob(pair), null);
+    assert.ok(createGearJob({ ...pair, angle: angle - 0.000001 }));
+    assert.equal(createGearJob({ ...pair, angle: angle + 0.000001 }), null);
+  }
+});
+
+test("engine applies the Windows module floor before floating point underflow", () => {
+  for (const m of [Number.MIN_VALUE, 0.000000999999]) {
+    assert.throws(() => calculateGearPair(m, 20, 40, 20), RangeError);
+  }
+  assert.equal(calculateGearPair(0.000001, 20, 40, 20).contactRatio,
+    calculateGearPair(0.000001, 40, 20, 20).contactRatio);
+});
+
 test("shared engine rejects fractional teeth on either gear", () => {
   assert.throws(() => calculateGearPair(2, 20.5, 40, 20), RangeError);
   assert.throws(() => calculateGearPair(2, 20, 40.5, 20), RangeError);
