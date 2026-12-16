@@ -85,6 +85,22 @@ try
     var pair = new WorkshopJob(1, WorkshopKind.ParallelHelical, 2, 20, 40, 20, 15, true,
         TargetDistance: 62.12, TargetRatio: 2, DistanceTolerance: 0.01, RatioTolerance: 0);
     string path = Path.Combine(folder.FullName, "sample.gearjob");
+    var shifted = new WorkshopJob(2, WorkshopKind.ExternalSpur, 2, 20, 40, 20, null, false,
+        ProfileShift: .2, Backlash: .1);
+    WorkshopEngine.WriteJob(path, shifted);
+    Require(WorkshopEngine.ReadJob(path) == shifted, "V2 round trip.");
+    Require(!WorkshopEngine.IsValidJob(shifted with { Version = 1 }), "V1 cannot ignore adjustments.");
+    Require(!WorkshopEngine.IsValidJob(shifted with { Kind = WorkshopKind.InternalSpur }), "Unsupported shift.");
+    Require(!WorkshopEngine.IsValidJob(shifted with { Backlash = -1 }), "Negative backlash.");
+    var wheel = WorkshopEngine.GearForJob(shifted, true)!;
+    Require(wheel is { ProfileShift: -.2, Backlash: .1 }, "Wheel correction.");
+    var singleWheel = WorkshopEngine.FromSingleGear(wheel);
+    WorkshopEngine.WriteJob(path, singleWheel);
+    Require(WorkshopEngine.ReadJob(path) == singleWheel, "Single V2 round trip.");
+    var adjustedPlan = WorkshopEngine.Plan(WorkshopKind.ExternalSpur, 2, 0, 60, 2, 0, 0, 3, 80, 20, .2, .1);
+    Require(adjustedPlan[0] is { Teeth1: 20, Teeth2: 40, WithinTolerance: true } &&
+        adjustedPlan.All(p => WorkshopEngine.IsValidJob(shifted with { Teeth1 = p.Teeth1, Teeth2 = p.Teeth2 })),
+        "Adjusted planner must allow both profiles.");
     WorkshopEngine.WriteJob(path, measurement);
     Require(WorkshopEngine.ReadJob(path) == measurement, "Measured job round trip.");
     WorkshopEngine.WriteJob(path, pair);

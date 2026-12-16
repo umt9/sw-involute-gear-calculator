@@ -3,6 +3,28 @@ using GearCalculator;
 
 const double degrees = Math.PI / 180;
 var standard = new GearInput(GearType.Spur, 2, 20);
+foreach (double shift in new[] { -.2, 0, .2 })
+{
+    var data = GearEngine.Calculate(standard with { ProfileShift = shift, Backlash = .1 });
+    var flank = data.SpurProfile!;
+    Near(44 + 4 * shift, data.OuterDiameter);
+    Near(35 + 4 * shift, data.RootDiameter);
+    double thickness = Math.PI + 4 * shift * Math.Tan(20 * degrees) - .05;
+    Near(thickness, data.ToothThickness);
+    // Independently recover the pitch tooth width from the flank rotation.
+    Near(thickness, data.PitchDiameter * (-flank.LowerFlankBaseAngle - Math.Tan(20 * degrees) + 20 * degrees));
+    foreach (GearPoint pt in flank.LeftFlank)
+    {
+        double radius = Math.Sqrt(pt.X * pt.X + pt.Y * pt.Y);
+        double phi = Math.Acos(Math.Min(1, data.BaseRadius / radius));
+        Near(Math.Atan2(pt.Y, pt.X), flank.LowerFlankBaseAngle + Math.Tan(phi) - phi);
+    }
+    Near(data.OuterDiameter, 2 * flank.Outline.Max(p => Math.Sqrt(p.X * p.X + p.Y * p.Y)));
+    Near(data.RootDiameter, 2 * flank.Outline.Min(p => Math.Sqrt(p.X * p.X + p.Y * p.Y)));
+}
+Reject(() => GearEngine.Calculate(standard with { ProfileShift = -.5, Bore = 34 }));
+Reject(() => GearEngine.Calculate(standard with { Type = GearType.Helical, ProfileShift = .1 }));
+Reject(() => GearEngine.Calculate(standard with { Backlash = double.NaN }));
 GearData spur = GearEngine.Calculate(standard);
 Near(40, spur.PitchDiameter);
 Near(44, spur.OuterDiameter);

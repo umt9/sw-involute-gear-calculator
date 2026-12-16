@@ -92,28 +92,47 @@ function hasFlankClearance(teeth, halfStart, halfTip) {
 }
 
 // Unit module is sufficient because only radius ratios affect flank angles.
-function hasSpurProfile(teeth, angle) {
-  const base = teeth * Math.cos(angle * Math.PI / 180);
-  function involute(diameter) {
-    const ratio = diameter / base;
-    const t = Math.sqrt(Math.max(0, (ratio - 1) * (ratio + 1)));
-    return t - Math.atan(t);
-  }
-  const halfBase = Math.PI / (2 * teeth) + involute(teeth);
-  return hasFlankClearance(teeth, halfBase - involute(teeth - 2.5), halfBase - involute(teeth + 2));
+function involuteAt(ratio) {
+  const t = Math.sqrt(Math.max(0, (ratio - 1) * (ratio + 1)));
+  return t - Math.atan(t);
 }
 
-function createGearJob({ module, teeth1, teeth2, angle, diameter, tolerance }) {
+function spurMember(module, teeth, angle, shift, backlash) {
+  const radians = angle * Math.PI / 180;
+  const diameter = module * teeth;
+  const baseCircle = diameter * Math.cos(radians);
+  const tip = diameter + (2 + 2 * shift) * module;
+  const root = diameter - (2.5 - 2 * shift) * module;
+  const thickness = module * (Math.PI / 2 + 2 * shift * Math.tan(radians)) - backlash / 2;
+  return { diameter, baseCircle, tip, root, thickness };
+}
+
+function hasSpurProfile(module, teeth, angle, shift, backlash) {
+  const member = spurMember(module, teeth, angle, shift, backlash);
+  const halfBase = member.thickness / member.diameter + involuteAt(member.diameter / member.baseCircle);
+  const halfStart = halfBase - involuteAt(member.root / member.baseCircle);
+  const halfTip = halfBase - involuteAt(member.tip / member.baseCircle);
+  return member.root > 0 && member.thickness > 0 && hasFlankClearance(teeth, halfStart, halfTip);
+}
+
+function validAdjustment(module, shift, backlash) {
+  return shift >= -0.5 && shift <= 0.5 && backlash >= 0 && backlash < Math.PI * module;
+}
+
+function createGearJob({ module, teeth1, teeth2, angle, diameter, tolerance, shift = 0, backlash = 0 }) {
+  if (![shift, backlash].every(Number.isFinite) || !validAdjustment(module, shift, backlash)) return null;
   const validTeeth = (teeth) => Number.isInteger(teeth) && teeth >= 3 && teeth <= 2000;
   if (!(Number.isFinite(module) && module >= 0.000001 && module <= 10000 && validTeeth(teeth1) &&
-        Number.isFinite(angle) && angle > 0 && angle < 45 && hasSpurProfile(teeth1, angle))) {
+        Number.isFinite(angle) && angle > 0 && angle < 45 && hasSpurProfile(module, teeth1, angle, shift, backlash))) {
     return null;
   }
   const job = { Version: 1, Kind: "ExternalSpur", Module: module, Teeth1: teeth1, PressureAngle: angle };
   if (teeth2 !== undefined) {
-    if (!validTeeth(teeth2) || !hasSpurProfile(teeth2, angle)) return null;
+    if (!validTeeth(teeth2) || !hasSpurProfile(module, teeth2, angle, -shift, backlash)) return null;
+    if (shift || backlash) Object.assign(job, { Version: 2, ProfileShift: shift, Backlash: backlash });
     job.Teeth2 = teeth2;
   } else {
+    if (shift || backlash) return null;
     if (!(Number.isFinite(diameter) && diameter / (teeth1 + 2) > 0 && diameter <= 1000000 &&
           Number.isFinite(tolerance) && tolerance >= 0 && tolerance <= 1000000)) {
       return null;
@@ -247,42 +266,47 @@ function spurLayout(module, teeth1, teeth2) {
   return { d1, d2, center, ratio };
 }
 
-function contactSegment(module, diameter, sine) {
+function contactSegment(height, diameter, sine) {
   // Rationalized tangent difference avoids cancellation for short contact paths.
   const tangent = diameter / 2 * sine;
-  const increase = module * (diameter + module);
+  const increase = height * (diameter + height);
   return increase / (Math.sqrt(tangent * tangent + increase) + tangent);
 }
 
-function spurGeometry(module, teeth1, teeth2, angle) {
+function spurGeometry(module, teeth1, teeth2, angle, shift, backlash) {
   if (!(angle > 0 && angle < 90)) throw new RangeError("Invalid pressure angle");
+  if (!validAdjustment(module, shift, backlash)) throw new RangeError("Invalid shift or backlash");
   const { d1, d2, center, ratio } = spurLayout(module, teeth1, teeth2);
   const radians = angle * Math.PI / 180;
   const cosine = Math.cos(radians);
   const sine = Math.sin(radians);
-  const da1 = d1 + 2 * module;
-  const da2 = d2 + 2 * module;
-  const df1 = d1 - 2.5 * module;
-  const df2 = d2 - 2.5 * module;
-  const db1 = d1 * cosine;
-  const db2 = d2 * cosine;
+  const first = spurMember(module, teeth1, angle, shift, backlash);
+  const second = spurMember(module, teeth2, angle, -shift, backlash);
+  const da1 = first.tip;
+  const da2 = second.tip;
+  const df1 = first.root;
+  const df2 = second.root;
+  const db1 = first.baseCircle;
+  const db2 = second.baseCircle;
   const pitch = Math.PI * module;
-  const toothThickness = pitch / 2;
-  const contactPath = contactSegment(module, d1, sine) + contactSegment(module, d2, sine);
+  const toothThickness = first.thickness;
+  const toothThickness2 = second.thickness;
+  const contactPath = contactSegment(module * (1 + shift), d1, sine) + contactSegment(module * (1 - shift), d2, sine);
   const contactRatio = contactPath / (pitch * cosine);
   const sineSquared = sine * sine;
-  return { d1, d2, da1, da2, df1, df2, db1, db2, center, pitch, ratio, toothThickness, contactRatio, sineSquared };
+  return { d1, d2, da1, da2, df1, df2, db1, db2, center, pitch, ratio, toothThickness, toothThickness2, contactRatio, sineSquared };
 }
 
-function calculateGearPair(module, teeth1, teeth2, angle) {
-  if (![module, teeth1, teeth2, angle].every(Number.isFinite)) throw new RangeError("Invalid spur input");
-  const geometry = spurGeometry(module, teeth1, teeth2, angle);
+function calculateGearPair(module, teeth1, teeth2, angle, shift = 0, backlash = 0) {
+  if (![module, teeth1, teeth2, angle, shift, backlash].every(Number.isFinite)) throw new RangeError("Invalid spur input");
+  const geometry = spurGeometry(module, teeth1, teeth2, angle, shift, backlash);
   const sineSquared = geometry.sineSquared;
   delete geometry.sineSquared;
   const undercutGears = [1, 2].filter(index =>
-    (index === 1 ? teeth1 : teeth2) * sineSquared < 2 - 8 * Number.EPSILON);
+    (index === 1 ? teeth1 : teeth2) * sineSquared < 2 * (1 - (index === 1 ? shift : -shift)) - 8 * Number.EPSILON);
 
-  return Object.assign({ module, teeth1, teeth2, angle, undercutGears }, geometry);
+  return Object.assign({ module, teeth1, teeth2, angle, undercutGears }, geometry,
+    shift || backlash ? { shift, backlash } : {});
 }
 
 function undercutAdvisory(result) {
@@ -290,14 +314,21 @@ function undercutAdvisory(result) {
     return "";
   }
   const gears = result.undercutGears.map((index) => `Dişli ${index}`).join(" ve ");
-  return `Profil kaydırması uygulanmadığında ${gears} için diş dibi oyulması riski var. Gerçek kavrama oranı teorik değerden farklı olabilir.`;
+  return `${gears} için diş dibi oyulması riski var. Gerçek kavrama oranı teorik değerden farklı olabilir.`;
 }
 
 function createCsv(results) {
   const lines = fields.map(([key, label, unit]) =>
     [label, csvNumber.format(results[key]), unit].join(";"));
   const advisory = undercutAdvisory(results);
-  if (![results.teeth1, results.teeth2].every(z => hasSpurProfile(z, results.angle))) {
+  const { module, teeth1, teeth2, angle, shift = 0, backlash = 0 } = results;
+  if (shift || backlash) {
+    lines.push("Pinyon profil kaydırma katsayısı;" + csvNumber.format(shift) + ";",
+      "Çark profil kaydırma katsayısı;" + csvNumber.format(-shift) + ";",
+      "Toplam çevresel boşluk;" + csvNumber.format(backlash) + ";mm",
+      "Çark diş kalınlığı;" + csvNumber.format(results.toothThickness2) + ";mm");
+  }
+  if (!hasSpurProfile(module, teeth1, angle, shift, backlash) || !hasSpurProfile(module, teeth2, angle, -shift, backlash)) {
     lines.push("Geometri uyarısı;Diş yanakları çakışıyor. Ölçüler teoriktir. Diş sayısını veya basınç açısını değiştirin.;");
   }
   if (advisory) {
@@ -337,7 +368,7 @@ function renderDiagram(svg, graphics, result) {
   const x2 = x1 + centerDistance;
   const pitchPoint = x1 + result.d1 * scale / 2;
 
-  function gear(index, x, teeth, tip, root, pitch, base, phase) {
+  function gear(index, x, teeth, tip, root, pitch, baseCircle, phase) {
     const radius = pitch * scale / 2;
     const hub = radius * 0.16;
     const outline = teeth <= maxDrawnTeeth
@@ -345,7 +376,7 @@ function renderDiagram(svg, graphics, result) {
       : `<circle class="gear-body gear-${index}" r="${tip * scale / 2}"/>`;
     return `<g transform="translate(${x} ${y})">
       ${outline}
-      <circle class="base-circle" r="${base * scale / 2}"/>
+      <circle class="base-circle" r="${baseCircle * scale / 2}"/>
       <circle class="pitch-circle" r="${radius}"/>
       <circle class="gear-hub" r="${hub}"/>
       <path class="axis-mark" d="M-4 0H4M0 -4V4"/>
@@ -384,24 +415,34 @@ function setupCalculator(document) {
   const note = document.querySelector("#diagram-note");
   const outputs = document.querySelectorAll("[data-result]");
   const presetButtons = document.querySelectorAll("[data-preset]");
-  const inputs = [moduleInput, teeth1Input, teeth2Input, angleInput];
+  const shiftInput = document.querySelector("#shift");
+  const gapInput = document.querySelector("#backlash");
+  const inputs = [moduleInput, teeth1Input, teeth2Input, angleInput, shiftInput, gapInput];
   let result;
   let pairJob;
 
   function update() {
+    const raw = shiftInput.value.trim().replace("−", "-");
     const values = [
       parseDecimal(moduleInput.value), parseTeeth(teeth1Input.value, 10000),
       parseTeeth(teeth2Input.value, 10000), parseDecimal(angleInput.value),
+      raw.startsWith("-") ? -parseDecimal(raw.slice(1)) : parseDecimal(raw), parseDecimal(gapInput.value),
     ];
-    const [module, teeth1, teeth2, angle] = values;
+    const [module, teeth1, teeth2, angle, shift, backlash] = values;
     const messages = [
-      Number.isFinite(module) && module >= 0.001 && module <= 10000
-        ? "" : "Modül 0,001 ile 10000 mm arasında olmalıdır.",
+      Number.isFinite(module) && module >= 0.000001 && module <= 10000
+        ? "" : "Modül 0,000001 ile 10000 mm arasında olmalıdır.",
       Number.isInteger(teeth1) ? "" : "Pinyon diş sayısı için sadece rakam kullanın (3–10000).",
       Number.isInteger(teeth2) ? "" : "Çark diş sayısı için sadece rakam kullanın (3–10000).",
       angle > 0 && angle < 90
         ? "" : "Basınç açısı 0° ile 90° arasında olmalıdır.",
+      Math.abs(shift) <= 0.5 ? "" : "Pinyon kaydırma katsayısı −0,5 ile 0,5 arasında olmalıdır.",
+      backlash >= 0 && backlash < Math.PI * module ? "" : "Boşluk sıfır veya pozitif ve dairesel adımdan küçük olmalıdır.",
     ];
+    if (!messages.some(Boolean) && (shift || backlash) &&
+        (!hasSpurProfile(module, teeth1, angle, shift, backlash) || !hasSpurProfile(module, teeth2, angle, -shift, backlash))) {
+      messages[4] = "Profil oluşmuyor. Kaydırmayı veya boşluğu azaltın, diş sayısını ve açıyı kontrol edin.";
+    }
     inputs.forEach((input, index) => input.setAttribute("aria-invalid", String(Boolean(messages[index]))));
     const message = messages.find(Boolean) || "";
     if (error.textContent !== message) {
@@ -411,18 +452,18 @@ function setupCalculator(document) {
 
     for (const button of presetButtons) {
       const preset = presets[button.dataset.preset];
-      const selected = preset.every((value, index) => value === values[index]);
+      const selected = shift === 0 && backlash === 0 && preset.every((value, index) => value === values[index]);
       button.setAttribute("aria-pressed", String(selected));
     }
 
-    result = message ? null : calculateGearPair(module, teeth1, teeth2, angle);
+    result = message ? null : calculateGearPair(module, teeth1, teeth2, angle, shift, backlash);
     const advisoryText = result ? undercutAdvisory(result) : "";
     if (advisory.textContent !== advisoryText) {
       advisory.textContent = advisoryText;
     }
     advisory.hidden = !advisoryText;
     download.disabled = !result;
-    pairJob = result ? createGearJob({ module, teeth1, teeth2, angle }) : null;
+    pairJob = result ? createGearJob(result) : null;
     downloadPairJob.disabled = !pairJob;
     pairJobStatus.textContent = !result || pairJob ? "" :
       teeth1 > 2000 || teeth2 > 2000 || angle >= 45
@@ -448,12 +489,13 @@ function setupCalculator(document) {
     event.preventDefault();
     update();
     const invalid = inputs.find((input) => input.getAttribute("aria-invalid") === "true");
+    if (invalid === shiftInput || invalid === gapInput) document.querySelector(".adjustments").open = true;
     if (invalid) invalid.focus();
   });
 
   for (const button of presetButtons) {
     button.addEventListener("click", () => {
-      const preset = presets[button.dataset.preset];
+      const preset = presets[button.dataset.preset].concat([0, 0]);
       inputs.forEach((input, index) => {
         input.value = input.type === "number" ? String(preset[index]) : String(preset[index]).replace(".", ",");
       });

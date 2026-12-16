@@ -102,6 +102,18 @@ internal static class Program
         var plan = FindButton(workshop, "FindPairs");
         Click(plan);
         Require(Enabled("PairSave") && Enabled("PairImport2"), "Valid plan.");
+        Field<TextBox>("PlanShift").Text = "0,2";
+        Field<TextBox>("PlanBacklash").Text = "0,1";
+        Click(plan);
+        Click(Field<Button>("PairImport2"));
+        Require(MainField<TextBox>("txtShift").Text == "-0,2" &&
+            MainField<TextBox>("txtBacklash").Text == "0,1" && Exportable(), "Wheel import or DXF failed.");
+        Click(MainField<Button>("btnWorkshopTab"));
+        Field<TabControl>("WorkshopTabs").SelectedIndex = 1;
+        Field<TextBox>("PlanBacklash").Text = "-0,1";
+        Click(plan);
+        Require(!Enabled("PairSave"), "Invalid backlash accepted.");
+        Field<TextBox>("PlanShift").Text = Field<TextBox>("PlanBacklash").Text = "0";
         Field<TextBox>("PlanAngle").Text = "42";
         Click(plan);
         Require(!Enabled("PairSave") && !Enabled("PairImport1") && !Enabled("PairImport2") &&

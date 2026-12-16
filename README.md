@@ -10,8 +10,8 @@ Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırla
 
 | Platform | İçerik | Bağlantı |
 | --- | --- | --- |
-| Android 8+ | Çevrimdışı dişli çifti hesabı, açık/koyu tema ve CSV kaydetme. Güncel Android System WebView gerekir. | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.1.1/Disli-Atolyesi-Android.apk) |
-| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.1.1/Disli-Atolyesi-Windows-x64.exe) |
+| Android 8+ | Çevrimdışı dişli çifti hesabı, açık/koyu tema ve CSV kaydetme. Güncel Android System WebView gerekir. | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.3.0/Disli-Atolyesi-Android.apk) |
+| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.3.0/Disli-Atolyesi-Windows-x64.exe) |
 | Tarayıcı | Kurulum gerektirmeyen mobil ve masaüstü hesaplayıcı | [Canlı hesaplayıcı](https://umt9.github.io/sw-involute-gear-calculator/) |
 
 ## Düz dişli çiftini deneyin
@@ -20,23 +20,23 @@ Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırla
 2. Bölüm çapları **40 mm** ve **80 mm**, eksenler arası mesafe **60 mm**, oran **2** çıkar. Pinyon iki tur dönerken çark ters yönde bir tur döner.
 3. Bir diş sayısını değiştirerek sonucu ve şemayı karşılaştırın. **CSV indir** girişleri, sonuçları ve varsa diş dibi oyulması uyarısını kaydeder.
 
-Web hesabı, profil kaydırmasız ve standart tam diş yüksekliğine sahip dış düz dişliler içindir. Ekrandaki diş çizimi şematiktir. Verilen kavrama oranı teoriktir. [Geometri referansı](https://sdp-si.com/D815/D815-Technical-Section.pdf#page=35)
+Dış düz çiftlerde profil kaydırması dengelidir (x₂ = −x₁). Merkez mesafesi sabit kalır. x₁ aralığı −0,5 ile 0,5 arasındadır. Toplam çevresel boşluk j, iki bölüm dairesindeki diş kalınlıklarından j/2 çıkarılarak uygulanır. Örneğin 20/40 çiftinde x₁=0,2 ve j=0,1 mm için tepe çapları 44,8 ve 83,2 mm olur. Bu ayarlar için kayıt biçimi v2 kullanılır. Sıfır ayarlı kayıtlar v1 biçimini korur. Ekrandaki diş çizimi şematiktir. Verilen kavrama oranı teoriktir. [Geometri referansı](https://sdp-si.com/D815/D815-Technical-Section.pdf#page=35)
 
 ## Windows ve SOLIDWORKS
 
 C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Yayımlanan 3.1.1 sürümünün konik dişli hesabı 45° koni açısı varsayar.
 
-### 3.3.0 Alpha 1
+### 3.3.0 · Ortak hesaplama motoru
 
 Dış düz dişli çiftinin hesap kaynağı `docs/app.js` içindeki `spurLayout`, `contactSegment`, `spurGeometry` ve `hasFlankClearance` fonksiyonlarıdır. Web ve Android bu kodu doğrudan kullanır. Windows için `node shared/generate.js` ile C# karşılığını üretin. Formülleri değiştirdiğinizde yalnızca bu fonksiyonlardaki ortak sayısal ifadeleri düzenleyin. Üretilen dosyayı da commit edin.
 
 Yanakların uçta veya kökte sayısal olarak çakışmasını önlemek için ortak kontrol 10⁻¹² radyanlık bir eşik kullanır. Bu değer üretim boşluğunu belirlemez. Web testleri üretilen Windows dosyasının güncelliğini de denetler.
 
-Ön sürüm R3 kayıtlarını açar. Diğer dişli türleri ve CAD profili mevcut motoru kullanmaya devam eder.
+3.3.0 R3 kayıtlarını açar. Diğer dişli türleri ve CAD profili mevcut motoru kullanmaya devam eder.
 
-### 3.2.1 çalışma kopyası
+### Kullanım
 
-Yukarıdaki indirme bağlantıları yayımlanmış 3.1.1 sürümüne aittir. Aşağıdaki özellikler yerel çalışma kopyasındadır.
+Windows EXE imzasızdır. Android uygulaması önceki yayınla aynı sertifikayı kullanır.
 
 - Diş sayılarını ayırıcı olmadan yazın. Örneğin `1000` geçerlidir, `1.000` reddedilir. Modül ve ölçülerde virgül veya nokta kullanılabilir.
 - Web ve Android'de **Dişli Çifti** ekranı 3–10000 dişi destekler. Şema 240 dişe kadar dişleri çizer. Daha büyük dişlilerde yalnızca çapları gösterir.
@@ -85,7 +85,7 @@ Android aktarımını sınamak için m=2, 20° ve 20/40 dişli çiftini `pair-0.
 
 ### Tekrarlanabilir çapraz test
 
-Sabit başlangıç değeriyle 11.293 dişli çifti ve 2.006 ölçüm oluşturun. 45 çift profil sınırının iki yanını ve sınırın kendisini denetler. Altı ölçüm özellikle tolerans sınırlarını ve eşit uzaklıktaki adayları sınar. Windows motoru geçerli web kayıtlarını kendi dosya okuyucusuyla açar. İki tarafta profil reddi, çaplar, adım, oran, merkez mesafesi, oyulma uyarısı ve modül sıralaması karşılaştırılır. Sayısal fark sınırı, beklenen değerin mutlak değeri ile 1’in büyük olanının 10⁻¹⁰ katıdır.
+Sabit başlangıç değeriyle 11.613 dişli çifti ve 2.006 ölçüm oluşturun. 45 çift profil sınırının iki yanını ve sınırın kendisini denetler. Altı ölçüm özellikle tolerans sınırlarını ve eşit uzaklıktaki adayları sınar. Windows motoru geçerli web kayıtlarını kendi dosya okuyucusuyla açar. İki tarafta profil reddi, çaplar, adım, oran, merkez mesafesi, oyulma uyarısı ve modül sıralaması karşılaştırılır. Sayısal fark sınırı, beklenen değerin mutlak değeri ile 1’in büyük olanının 10⁻¹⁰ katıdır.
 
 ```powershell
 $cases = Join-Path ([IO.Path]::GetTempPath()) "$([guid]::NewGuid()).ndjson"

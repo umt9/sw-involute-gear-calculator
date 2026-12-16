@@ -19,7 +19,9 @@ internal sealed record WorkshopJob(
     int? Teeth2, [property: JsonRequired] double PressureAngle, double? ArrangementAngle, bool PinionRightHand,
     double? MeasuredDiameter = null, double? MeasurementTolerance = null,
     double? TargetDistance = null, double? TargetRatio = null,
-    double? DistanceTolerance = null, double? RatioTolerance = null, GearInput? SingleGear = null);
+    double? DistanceTolerance = null, double? RatioTolerance = null, GearInput? SingleGear = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double ProfileShift = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Backlash = 0);
 
 internal static class WorkshopEngine
 {
@@ -96,7 +98,7 @@ internal static class WorkshopEngine
 
     internal static List<PairCandidate> Plan(WorkshopKind kind, double module, double angle,
         double distance, double ratio, double distanceTolerance, double ratioTolerance, int minTeeth, int maxTeeth,
-        double pressureAngle = 20)
+        double pressureAngle = 20, double shift = 0, double backlash = 0)
     {
         if (minTeeth < 3 || maxTeeth > 300 || minTeeth > maxTeeth)
             throw new ArgumentOutOfRangeException(nameof(minTeeth), "Choose an ordered tooth range from 3 to 300.");
@@ -109,10 +111,17 @@ internal static class WorkshopEngine
         // Check each distinct spur only once, before taking the top 30. An internal
         // ring has no external involute profile, but its pinion still needs one.
         bool spur = kind is WorkshopKind.ExternalSpur or WorkshopKind.InternalSpur;
+        if (!SpurPair.validAdjustment(module, shift, backlash) ||
+            (kind != WorkshopKind.ExternalSpur && (shift != 0 || backlash != 0)))
+            throw new ArgumentException("Invalid profile adjustment.");
         Span<bool> eligible = stackalloc bool[maxTeeth + 1];
+        Span<bool> wheels = stackalloc bool[maxTeeth + 1];
         if (spur)
             for (int z = minTeeth; z <= maxTeeth; z++)
-                eligible[z] = SpurProfile.IsFeasible(z, module, pressureAngle);
+            {
+                eligible[z] = SpurPair.hasSpurProfile(module, z, pressureAngle, shift, backlash);
+                wheels[z] = shift == 0 ? eligible[z] : SpurPair.hasSpurProfile(module, z, pressureAngle, -shift, backlash);
+            }
 
         const int limit = 30;
         double distanceScale = distanceTolerance > 0 ? distanceTolerance : distance;
@@ -124,7 +133,7 @@ internal static class WorkshopEngine
             if (spur && !eligible[z1]) continue;
             for (int z2 = minTeeth; z2 <= maxTeeth; z2++)
             {
-                if (kind == WorkshopKind.ExternalSpur && !eligible[z2]) continue;
+                if (kind == WorkshopKind.ExternalSpur && !wheels[z2]) continue;
                 if (kind == WorkshopKind.InternalSpur && z2 <= z1)
                     continue;
 
@@ -230,7 +239,12 @@ internal static class WorkshopEngine
 
     internal static bool IsValidJob(WorkshopJob job)
     {
-        if (job.Version != 1 || !Enum.IsDefined(job.Kind) ||
+        bool adjusted = job.ProfileShift != 0 || job.Backlash != 0;
+        if (job.Version != (adjusted ? 2 : 1) ||
+            (adjusted && (job.Kind != WorkshopKind.ExternalSpur || job.MeasuredDiameter.HasValue ||
+                (job.SingleGear is null && !job.Teeth2.HasValue) ||
+                !SpurPair.validAdjustment(job.Module, job.ProfileShift, job.Backlash))) ||
+            !Enum.IsDefined(job.Kind) ||
             !double.IsFinite(job.Module) || job.Module is < MinimumModule or > MaximumModule ||
             job.Teeth1 is < 3 or > MaximumGearTeeth ||
             !double.IsFinite(job.PressureAngle) || job.PressureAngle is <= 0 or >= MaximumPressureAngle ||
@@ -247,6 +261,7 @@ internal static class WorkshopEngine
                 job.MeasuredDiameter.HasValue || job.MeasurementTolerance.HasValue ||
                 !Enum.IsDefined(single.Type) || JobKind(single.Type) != job.Kind ||
                 single.Module != job.Module || single.Teeth != job.Teeth1 ||
+                single.ProfileShift != job.ProfileShift || single.Backlash != job.Backlash ||
                 single.PressureAngle != job.PressureAngle || job.PinionRightHand ||
                 (single.Type is GearType.Spur or GearType.Bevel && single.HelixAngle != 0) ||
                 (single.Type != GearType.Internal && single.PipeDiameter != 0) ||
@@ -297,7 +312,8 @@ internal static class WorkshopEngine
     }
 
     internal static WorkshopJob FromSingleGear(GearInput gear) =>
-        new(1, JobKind(gear.Type), gear.Module, gear.Teeth, null, gear.PressureAngle, null, false, SingleGear: gear);
+        new(gear.ProfileShift == 0 && gear.Backlash == 0 ? 1 : 2, JobKind(gear.Type), gear.Module, gear.Teeth,
+            null, gear.PressureAngle, null, false, SingleGear: gear, ProfileShift: gear.ProfileShift, Backlash: gear.Backlash);
 
     internal static GearInput? GearForJob(WorkshopJob job, bool second = false)
     {
@@ -308,7 +324,8 @@ internal static class WorkshopEngine
             return null;
 
         double angle = job.ArrangementAngle ?? 0;
-        var input = new GearInput(GearType.Spur, job.Module, teeth.Value, PressureAngle: job.PressureAngle);
+        var input = new GearInput(GearType.Spur, job.Module, teeth.Value, PressureAngle: job.PressureAngle,
+            ProfileShift: second ? -job.ProfileShift : job.ProfileShift, Backlash: job.Backlash);
         switch (job.Kind)
         {
             case WorkshopKind.InternalSpur when second:

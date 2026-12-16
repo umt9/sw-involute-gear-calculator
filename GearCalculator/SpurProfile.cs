@@ -34,35 +34,16 @@ public sealed class SpurProfile
         T2 = t2;
     }
 
-    internal static bool IsFeasible(int teeth, double module, double pressureAngle)
+    internal static SpurProfile Create(int teeth, double module, double pitchRadius, double baseRadius,
+        double rootRadius, double tipRadius, double thickness)
     {
-        double pitch = teeth * module;
-        double angle = Math.Atan(Math.Tan(pressureAngle * (Math.PI / 180)));
-        return Flanks(teeth, pitch / 2, pitch * Math.Cos(angle) / 2,
-            (pitch - 2.5 * module) / 2, (pitch + 2 * module) / 2).Valid;
-    }
-
-    private static (bool Valid, double HalfBase, double HalfStart, double HalfTip, double T1, double T2)
-        Flanks(int teeth, double pitchRadius, double baseRadius,
-        double rootRadius, double tipRadius)
-    {
-        double toothStep = 2 * Math.PI / teeth;
         double startRadius = Math.Max(rootRadius, baseRadius);
         double t1 = InvoluteParameter(startRadius, baseRadius);
         double t2 = InvoluteParameter(tipRadius, baseRadius);
         double pitchT = InvoluteParameter(pitchRadius, baseRadius);
-        double halfBase = toothStep / 4 + InvoluteAngle(pitchT);
+        double halfBase = thickness / (2 * pitchRadius) + InvoluteAngle(pitchT);
         double halfStart = halfBase - InvoluteAngle(t1);
         double halfTip = halfBase - InvoluteAngle(t2);
-        return (SpurPair.hasFlankClearance(teeth, halfStart, halfTip), halfBase, halfStart, halfTip, t1, t2);
-    }
-
-    internal static SpurProfile Create(int teeth, double module, double pitchRadius, double baseRadius,
-        double rootRadius, double tipRadius)
-    {
-        var (valid, halfBase, halfStart, halfTip, t1, t2) = Flanks(teeth, pitchRadius, baseRadius, rootRadius, tipRadius);
-        if (!valid)
-            throw new ArgumentException("The tooth flanks overlap at the tip or between adjacent roots.", "profile");
 
         return new SpurProfile(module, halfBase, t1, t2, tolerance =>
             Sample(teeth, baseRadius, rootRadius, tipRadius, halfBase, halfStart, halfTip, t1, t2, tolerance));

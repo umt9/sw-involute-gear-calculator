@@ -135,6 +135,10 @@
                             <ComboBox x:Name="PlanKind" SelectedIndex="0" SelectionChanged="PlanKindChanged"
                                       Style="{DynamicResource ThemedComboBoxStyle}" ItemContainerStyle="{DynamicResource ThemedComboBoxItemStyle}"/>
                             <TextBlock x:Name="PlanHint" Style="{StaticResource WorkshopHint}" Margin="0,6,0,5"/>
+                            <UniformGrid x:Name="PlanAdjustments" Columns="2">
+                                <StackPanel Margin="0,0,6,0"><Label Tag="Shift" Target="{Binding ElementName=PlanShift}"/><TextBox x:Name="PlanShift" Text="0"/></StackPanel>
+                                <StackPanel><Label Tag="Backlash" Target="{Binding ElementName=PlanBacklash}"/><TextBox x:Name="PlanBacklash" Text="0"/></StackPanel>
+                            </UniformGrid>
                             <UniformGrid Columns="2">
                                 <StackPanel Margin="0,0,6,0"><Label x:Name="ModuleLabel" Tag="Module" Target="{Binding ElementName=PlanModule}"/><TextBox x:Name="PlanModule" Text="2"/></StackPanel>
                                 <StackPanel><Label Tag="PressureAngle" Target="{Binding ElementName=PlanAngle}"/><TextBox x:Name="PlanAngle" Text="20"/></StackPanel>

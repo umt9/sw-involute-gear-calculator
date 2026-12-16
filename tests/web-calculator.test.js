@@ -77,6 +77,25 @@ test("engine applies the Windows module floor before floating point underflow", 
     calculateGearPair(0.000001, 40, 20, 20).contactRatio);
 });
 
+test("balanced shifts preserve centers and split circular backlash", () => {
+  const p = calculateGearPair(2, 20, 40, 20, .2, .1);
+  const reversed = calculateGearPair(2, 40, 20, 20, -.2, .1);
+  assert.deepEqual([p.center, p.ratio, p.da1, p.df1, p.da2, p.df2], [60, 2, 44.8, 35.8, 83.2, 74.2]);
+  assert.ok(Math.abs(p.toothThickness + p.toothThickness2 + .1 - p.pitch) < 1e-13);
+  assert.equal(p.toothThickness, reversed.toothThickness2);
+  assert.equal(p.contactRatio, reversed.contactRatio);
+  const tangent = (a, b) => Math.sqrt(a*a-b*b)/2;
+  const alpha = Math.PI / 9;
+  const path = tangent(p.da1,p.db1) + tangent(p.da2,p.db2) - 60*Math.sin(alpha);
+  assert.ok(Math.abs(path / (p.pitch*Math.cos(alpha)) - p.contactRatio) < 1e-12);
+  assert.match(createCsv(p), /Toplam çevresel boşluk;0,1;mm/);
+  assert.equal(JSON.parse(createGearJob(p)).Version, 2);
+  assert.equal(createGearJob({...p, shift: .501}), null);
+  assert.equal(createGearJob({...p, backlash: -.1}), null);
+  assert.equal(createGearJob({...p, teeth2: 3, shift: .5}), null);
+  assert.equal(createGearJob({...p, backlash: 5}), null);
+});
+
 test("shared engine rejects fractional teeth on either gear", () => {
   assert.throws(() => calculateGearPair(2, 20.5, 40, 20), RangeError);
   assert.throws(() => calculateGearPair(2, 20, 40.5, 20), RangeError);

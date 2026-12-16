@@ -148,13 +148,17 @@ foreach (string line in File.ReadLines(args[0]))
         continue;
     }
     int z2 = row.GetProperty("teeth2").GetInt32();
-    var job = new WorkshopJob(1, WorkshopKind.ExternalSpur, Get("module"), z1, z2, Get("angle"), null, false);
+    var adjusted = row.TryGetProperty("shift", out var shift);
+    var job = new WorkshopJob(adjusted ? 2 : 1, WorkshopKind.ExternalSpur, Get("module"), z1, z2, Get("angle"), null, false,
+        ProfileShift: adjusted ? shift.GetDouble() : 0, Backlash: adjusted ? Get("backlash") : 0);
     bool valid = WorkshopEngine.IsValidJob(job);
     string? serialized = row.GetProperty("job").GetString();
     if (valid != (serialized is not null))
         throw new InvalidOperationException($"Profile mismatch at {z1}/{z2}, m={job.Module}, angle={job.PressureAngle}");
     var pair = WorkshopEngine.Geometry(job.Kind, job.Module, z1, z2, 0);
-    var common = SpurPair.spurGeometry(job.Module, z1, z2, job.PressureAngle);
+    var common = SpurPair.spurGeometry(job.Module, z1, z2, job.PressureAngle, job.ProfileShift, job.Backlash);
+    Near(Get("toothThickness2"), common.toothThickness2, "Wheel thickness");
+    Near(Get("pitch"), common.toothThickness + common.toothThickness2 + job.Backlash, "Pitch closure");
     Near(Get("contactRatio"), common.contactRatio, "Contact ratio");
     Near(Get("toothThickness"), common.toothThickness, "Tooth thickness");
     Near(Get("db1"), common.db1, "Shared base d1");
@@ -173,6 +177,7 @@ foreach (string line in File.ReadLines(args[0]))
         Near(Get("df" + i), gear.RootDiameter, "Root diameter");
         Near(Get("db" + i), gear.BaseDiameter, "Base diameter");
         Near(Get("pitch"), gear.Pitch, "Pitch");
+        Near(Get(i == 1 ? "toothThickness" : "toothThickness2"), gear.ToothThickness, "CAD thickness");
         Check(gear.UndercutRisk == row.GetProperty("undercutGears").EnumerateArray().Any(z => z.GetInt32() == i),
             "Undercut threshold mismatch");
     }

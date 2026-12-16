@@ -220,6 +220,16 @@
                                 </StackPanel>
                             </UniformGrid>
 
+                            <UniformGrid x:Name="panelShift" Columns="2" Margin="0,8,0,0">
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock x:Name="lblShift" FontSize="11"/>
+                                    <TextBox x:Name="txtShift" Text="0" Margin="0,4" Style="{StaticResource ModernTextBox}" PreviewTextInput="NumberValidationTextBox" KeyDown="TextBox_KeyDown"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock x:Name="lblBacklash" FontSize="11"/>
+                                    <TextBox x:Name="txtBacklash" Text="0" Margin="0,4" Style="{StaticResource ModernTextBox}" PreviewTextInput="NumberValidationTextBox" KeyDown="TextBox_KeyDown"/>
+                                </StackPanel>
+                            </UniformGrid>
                             <StackPanel x:Name="panelHelix" Margin="0,10,0,0" Visibility="Collapsed">
                                 <TextBlock x:Name="lblHelixAngle" Text="Helix Angle (β)°" Foreground="{DynamicResource MutedTextBrush}" FontSize="11"/>
                                 <TextBox x:Name="txtHelixAngle" Margin="0,4" Style="{StaticResource ModernTextBox}" PreviewTextInput="NumberValidationTextBox" KeyDown="TextBox_KeyDown"/>

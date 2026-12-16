@@ -8,45 +8,80 @@ internal static class SpurPair
     internal static (double d1, double d2, double center, double ratio) spurLayout(double module, double teeth1, double teeth2)
     {
         if (!(module >= 0.000001 && module <= 10000 && teeth1 >= 3 && teeth1 <= 10000 && teeth2 >= 3 && teeth2 <= 10000 && teeth1 % 1 == 0 && teeth2 % 1 == 0)) throw new ArgumentException("Invalid spur pair");
-        double d1 = module * teeth1;
-        double d2 = module * teeth2;
-        double center = (d1 + d2) / 2;
-        double ratio = teeth2 / teeth1;
+        var d1 = module * teeth1;
+        var d2 = module * teeth2;
+        var center = (d1 + d2) / 2;
+        var ratio = teeth2 / teeth1;
         return (d1, d2, center, ratio);
     }
 
-    internal static double contactSegment(double module, double diameter, double sine)
+    internal static double contactSegment(double height, double diameter, double sine)
     {
         // Rationalized tangent difference avoids cancellation for short contact paths.
-        double tangent = diameter / 2 * sine;
-        double increase = module * (diameter + module);
+        var tangent = diameter / 2 * sine;
+        var increase = height * (diameter + height);
         return increase / (Math.Sqrt(tangent * tangent + increase) + tangent);
     }
 
-    internal static (double d1, double d2, double da1, double da2, double df1, double df2, double db1, double db2, double center, double pitch, double ratio, double toothThickness, double contactRatio, double sineSquared) spurGeometry(double module, double teeth1, double teeth2, double angle)
+    internal static (double d1, double d2, double da1, double da2, double df1, double df2, double db1, double db2, double center, double pitch, double ratio, double toothThickness, double toothThickness2, double contactRatio, double sineSquared) spurGeometry(double module, double teeth1, double teeth2, double angle, double shift = 0, double backlash = 0)
     {
         if (!(angle > 0 && angle < 90)) throw new ArgumentException("Invalid pressure angle");
+        if (!validAdjustment(module, shift, backlash)) throw new ArgumentException("Invalid shift or backlash");
         var (d1, d2, center, ratio) = spurLayout(module, teeth1, teeth2);
-        double radians = angle * Math.PI / 180;
-        double cosine = Math.Cos(radians);
-        double sine = Math.Sin(radians);
-        double da1 = d1 + 2 * module;
-        double da2 = d2 + 2 * module;
-        double df1 = d1 - 2.5 * module;
-        double df2 = d2 - 2.5 * module;
-        double db1 = d1 * cosine;
-        double db2 = d2 * cosine;
-        double pitch = Math.PI * module;
-        double toothThickness = pitch / 2;
-        double contactPath = contactSegment(module, d1, sine) + contactSegment(module, d2, sine);
-        double contactRatio = contactPath / (pitch * cosine);
-        double sineSquared = sine * sine;
-        return (d1, d2, da1, da2, df1, df2, db1, db2, center, pitch, ratio, toothThickness, contactRatio, sineSquared);
+        var radians = angle * Math.PI / 180;
+        var cosine = Math.Cos(radians);
+        var sine = Math.Sin(radians);
+        var first = spurMember(module, teeth1, angle, shift, backlash);
+        var second = spurMember(module, teeth2, angle, -shift, backlash);
+        var da1 = first.tip;
+        var da2 = second.tip;
+        var df1 = first.root;
+        var df2 = second.root;
+        var db1 = first.baseCircle;
+        var db2 = second.baseCircle;
+        var pitch = Math.PI * module;
+        var toothThickness = first.thickness;
+        var toothThickness2 = second.thickness;
+        var contactPath = contactSegment(module * (1 + shift), d1, sine) + contactSegment(module * (1 - shift), d2, sine);
+        var contactRatio = contactPath / (pitch * cosine);
+        var sineSquared = sine * sine;
+        return (d1, d2, da1, da2, df1, df2, db1, db2, center, pitch, ratio, toothThickness, toothThickness2, contactRatio, sineSquared);
     }
 
     internal static bool hasFlankClearance(double teeth, double halfStart, double halfTip)
     {
-        double angularGuard = 1e-12;
+        var angularGuard = 1e-12;
         return Math.PI / teeth - halfStart > angularGuard && halfTip > angularGuard;
+    }
+
+    internal static double involuteAt(double ratio)
+    {
+        var t = Math.Sqrt(Math.Max(0, (ratio - 1) * (ratio + 1)));
+        return t - Math.Atan(t);
+    }
+
+    internal static (double diameter, double baseCircle, double tip, double root, double thickness) spurMember(double module, double teeth, double angle, double shift, double backlash)
+    {
+        var radians = angle * Math.PI / 180;
+        var diameter = module * teeth;
+        var baseCircle = diameter * Math.Cos(radians);
+        var tip = diameter + (2 + 2 * shift) * module;
+        var root = diameter - (2.5 - 2 * shift) * module;
+        var thickness = module * (Math.PI / 2 + 2 * shift * Math.Tan(radians)) - backlash / 2;
+        return (diameter, baseCircle, tip, root, thickness);
+    }
+
+    internal static bool hasSpurProfile(double module, double teeth, double angle, double shift, double backlash)
+    {
+        var member = spurMember(module, teeth, angle, shift, backlash);
+        var halfBase = member.thickness / member.diameter + involuteAt(member.diameter / member.baseCircle);
+        var halfStart = halfBase - involuteAt(member.root / member.baseCircle);
+        var halfTip = halfBase - involuteAt(member.tip / member.baseCircle);
+        return member.root > 0 && member.thickness > 0 && hasFlankClearance(teeth, halfStart, halfTip);
+    }
+
+    internal static bool validAdjustment(double module, double shift, double backlash)
+    {
+        return shift >= -0.5 && shift <= 0.5 && backlash >= 0 && backlash < Math.PI * module;
     }
 }

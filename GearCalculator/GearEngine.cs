@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace GearCalculator;
 
@@ -7,7 +8,9 @@ public enum GearType { Spur, Helical, Internal, Bevel }
 
 public sealed record GearInput(GearType Type, double Module, int Teeth, double Width = 0,
     double Bore = 0, double KeywayWidth = 0, double KeywayDepth = 0, double HelixAngle = 0,
-    double PipeDiameter = 0, double PressureAngle = 20, double BevelPitchAngle = 45);
+    double PipeDiameter = 0, double PressureAngle = 20, double BevelPitchAngle = 45,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double ProfileShift = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Backlash = 0);
 
 public class GearData
 {
@@ -27,6 +30,7 @@ public class GearData
     public double Pitch { get; init; }
     public double TransversePitch { get; init; }
     public double PitchDiameter { get; init; }
+    public double ToothThickness { get; init; }
     public double OuterDiameter { get; init; }
     public double RootDiameter { get; init; }
     public double BaseDiameter { get; init; }
@@ -82,10 +86,18 @@ public static class GearEngine
         double tip = internalGear ? pitch - 2 * height : pitch + 2 * height;
         double root = internalGear ? pitch + 2.5 * height : pitch - 2.5 * height;
         double baseDiameter = pitch * Math.Cos(transverseAngle);
+        double thickness = 0;
+        if (input.Type == GearType.Spur)
+        {
+            var member = SpurPair.spurMember(input.Module, input.Teeth, input.PressureAngle, input.ProfileShift, input.Backlash);
+            (pitch, baseDiameter, tip, root, thickness) = member;
+            if (!SpurPair.hasSpurProfile(input.Module, input.Teeth, input.PressureAngle, input.ProfileShift, input.Backlash))
+                throw new ArgumentException("Invalid root or overlapping tooth flanks.", "profile");
+        }
         ValidateClearances(input, internalGear, root);
 
         SpurProfile? profile = input.Type == GearType.Spur
-            ? SpurProfile.Create(input.Teeth, input.Module, pitch / 2, baseDiameter / 2, root / 2, tip / 2)
+            ? SpurProfile.Create(input.Teeth, input.Module, pitch / 2, baseDiameter / 2, root / 2, tip / 2, thickness)
             : null;
 
         string radius = (baseDiameter / 2).ToString("G17", CultureInfo.InvariantCulture);
@@ -105,6 +117,7 @@ public static class GearEngine
             Pitch = Math.PI * input.Module,
             TransversePitch = Math.PI * transverseModule,
             PitchDiameter = pitch,
+            ToothThickness = thickness,
             OuterDiameter = tip,
             RootDiameter = root,
             BaseDiameter = baseDiameter,
@@ -114,7 +127,8 @@ public static class GearEngine
             T2 = profile?.T2,
             SpurProfile = profile,
             // At 30° and 8 teeth the mathematical limit is exactly met.
-            UndercutRisk = profile != null && input.Teeth * Math.Pow(Math.Sin(normalAngle), 2) < UndercutThreshold,
+            UndercutRisk = profile != null && input.Teeth * Math.Pow(Math.Sin(input.PressureAngle * Math.PI / 180), 2)
+                < UndercutThreshold - 2 * input.ProfileShift,
             SwEquationX = $"X(t) = {radius} * (cos(t) + t * sin(t))",
             SwEquationY = $"Y(t) = {radius} * (sin(t) - t * cos(t))"
         };
@@ -123,6 +137,9 @@ public static class GearEngine
     private static void Validate(GearInput input)
     {
         if (!Enum.IsDefined(input.Type)) throw new ArgumentException("Unknown gear type.", nameof(input.Type));
+        if ((input.ProfileShift != 0 || input.Backlash != 0) &&
+            (input.Type != GearType.Spur || !SpurPair.validAdjustment(input.Module, input.ProfileShift, input.Backlash)))
+            throw new ArgumentException("Invalid shift or backlash.", nameof(input.ProfileShift));
         if (!double.IsFinite(input.Module) || input.Module < 0.000001 || input.Module > 10000)
             throw new ArgumentException("Module must be between 0.000001 and 10000 mm.", nameof(input.Module));
         if (input.Teeth is < 3 or > MaximumGearTeeth)

@@ -14,10 +14,11 @@ const random = n => {
   return Math.floor(seed / 4294967296 * n);
 };
 
-function pair(m, a, b, angle) {
-  const result = calculateGearPair(m, a, b, angle);
-  for (const val of Object.values(result)) if (!Array.isArray(val)) assert.ok(Number.isFinite(val) && val > 0);
-  const reverse = calculateGearPair(m, b, a, angle);
+function pair(m, a, b, angle, shift = 0, backlash = 0) {
+  const result = calculateGearPair(m, a, b, angle, shift, backlash);
+  for (const [key,val] of Object.entries(result)) if (!Array.isArray(val))
+    assert.ok(Number.isFinite(val) && (key === "shift" || val > 0));
+  const reverse = calculateGearPair(m, b, a, angle, -shift, backlash);
   assert.equal(result.center, reverse.center);
   assert.equal(result.contactRatio, reverse.contactRatio);
   assert.ok(Math.abs(result.ratio * reverse.ratio - 1) < 1e-14);
@@ -43,6 +44,11 @@ for (const m of [0.001, 0.1, 1.375, 2, 50, 10000]) {
     }
   }
 }
+for (const m of [0.000001, .1, 2, 10000])
+  for (const x of [-.5, -.2, .2, .5])
+    for (const z of [8, 17, 20, 100, 2000])
+      for (const angle of [14.5, 20, 30, 35]) pair(m, z, 40, angle, x, m * .05);
+
 for (let i = 0; i < 10000; i++) {
   pair((random(100000) + 1) / 1000, 3 + random(1998), 3 + random(1998), (1 + random(44999)) / 1000);
 }

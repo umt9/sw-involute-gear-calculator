@@ -26,10 +26,11 @@ function save(name, input) {
 const pairs = [
   [2, 20, 40, 20], [2.5, 20, 60, 20], [1.5, 18, 24, 25], [2, 8, 18, 30],
   [0.001, 121, 2000, 20], [2, 17, 18, 20], [1.375, 33, 97, 22.5],
-].map(([module, teeth1, teeth2, angle], i) => {
+  [2, 20, 40, 20, 0.2, 0.1], [2, 40, 20, 20, -0.2, 0.1],
+].map(([module, teeth1, teeth2, angle, shift = 0, backlash = 0], i) => {
   const file = `pair-${i}.gearjob`;
-  save(file, { module, teeth1, teeth2, angle });
-  return { file, ...app.calculateGearPair(module, teeth1, teeth2, angle) };
+  save(file, { module, teeth1, teeth2, angle, shift, backlash });
+  return { file, ...app.calculateGearPair(module, teeth1, teeth2, angle, shift, backlash) };
 });
 const candidate = app.measureGear(20, 44.08, 0.08)[0];
 assert.ok(candidate.withinTolerance);

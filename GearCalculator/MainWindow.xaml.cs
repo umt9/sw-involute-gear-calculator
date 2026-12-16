@@ -28,7 +28,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         ApplyTheme();
         foreach (TextBox input in new[] { txtModule, txtTeeth, txtPressure, txtWidth, txtHelixAngle,
-                     txtBevel, txtBore, txtKeyWidth, txtKeyDepth, txtPipeDia })
+                     txtBevel, txtBore, txtKeyWidth, txtKeyDepth, txtPipeDia, txtShift, txtBacklash })
             input.TextChanged += Input_Changed;
         WorkshopPane.ImportRequested += ImportGear;
         initializing = false;
@@ -105,6 +105,8 @@ public partial class MainWindow : Window
         txtModule.Text = Exact(gear.Module);
         txtTeeth.Text = gear.Teeth.ToString(DisplayCulture);
         txtPressure.Text = Exact(gear.PressureAngle);
+        txtShift.Text = Exact(gear.ProfileShift);
+        txtBacklash.Text = Exact(gear.Backlash);
         txtWidth.Text = Optional(gear.Width);
         txtBore.Text = Optional(gear.Bore);
         txtKeyWidth.Text = Optional(gear.KeywayWidth);
@@ -147,6 +149,12 @@ public partial class MainWindow : Window
         panelPipe.Visibility = type == GearType.Internal ? Visibility.Visible : Visibility.Collapsed;
         panelShaft.Visibility = type == GearType.Internal ? Visibility.Collapsed : Visibility.Visible;
         panelBevel.Visibility = type == GearType.Bevel ? Visibility.Visible : Visibility.Collapsed;
+        panelShift.Visibility = type == GearType.Spur ? Visibility.Visible : Visibility.Collapsed;
+        lblShift.Text = T("Profil kaydırma x", "Profile shift x");
+        lblBacklash.Text = T("Çift boşluğu j (mm)", "Pair backlash j (mm)");
+        txtBacklash.ToolTip = T("Diş kalınlığından j/2 çıkarılır.", "Tooth thickness is reduced by j/2.");
+        AutomationProperties.SetName(txtShift, lblShift.Text);
+        AutomationProperties.SetName(txtBacklash, lblBacklash.Text);
         bool helical = type is GearType.Helical or GearType.Internal;
         lblModule.Text = helical ? T("Normal modül (mm)", "Normal module (mm)") : T("Modül (mm)", "Module (mm)");
         lblPressure.Text = helical ? T("Normal basınç açısı αₙ (°)", "Normal pressure angle αₙ (°)") :
@@ -229,6 +237,7 @@ public partial class MainWindow : Window
         foreach (TextBox input in new[] { txtModule, txtTeeth, txtWidth, txtHelixAngle, txtPipeDia,
                      txtBore, txtKeyWidth, txtKeyDepth }) input.Clear();
         txtPressure.Text = "20";
+        txtShift.Text = txtBacklash.Text = "0";
         txtBevel.Text = "45";
         zoom = 1;
         previewGear = null;
@@ -263,6 +272,8 @@ public partial class MainWindow : Window
                 HelixAngle: type is GearType.Helical or GearType.Internal ? ReadNumber(txtHelixAngle, lblHelixAngle.Text, optional: type == GearType.Internal) : 0,
                 PipeDiameter: type == GearType.Internal ? ReadNumber(txtPipeDia, lblPipeDia.Text, optional: true) : 0,
                 PressureAngle: ReadNumber(txtPressure, lblPressure.Text),
+                ProfileShift: type == GearType.Spur ? ReadNumber(txtShift, lblShift.Text) : 0,
+                Backlash: type == GearType.Spur ? ReadNumber(txtBacklash, lblBacklash.Text) : 0,
                 BevelPitchAngle: type == GearType.Bevel ? ReadNumber(txtBevel, lblBevel.Text) : 45);
             previewGear = GearEngine.Calculate(input);
             previewInput = input;
@@ -273,6 +284,7 @@ public partial class MainWindow : Window
         {
             lblValidation.Text = ex.ParamName switch
             {
+                nameof(GearInput.ProfileShift) => T("Kaydırma −0,5 ile 0,5 arasında, boşluk 0 ≤ j < πm olmalı.", "Shift must be −0.5 to 0.5 and backlash 0 ≤ j < πm."),
                 nameof(GearInput.Module) => T("Modül 0,000001–10000 mm arasında olmalı.", "Enter a module from 0.000001 to 10000 mm."),
                 nameof(GearInput.PressureAngle) => T("Basınç açısı 0°’den büyük ve 45°’den küçük olmalı.", "Enter a pressure angle above 0° and below 45°."),
                 nameof(GearInput.HelixAngle) => T("Helis açısı −90° ile 90° arasında olmalı. Sınırlar hariç.", "Enter a helix angle strictly between −90° and 90°."),
@@ -348,6 +360,8 @@ public partial class MainWindow : Window
                 measures.Add($"{T("Helis açısı", "Helix angle")}  {N(gear.HelixAngle)}°");
             if (gear.Type == GearType.Bevel)
                 measures.Add($"{T("Bölüm konisi açısı", "Pitch cone angle")}  {N(gear.BevelPitchAngle)}°");
+            if (gear.Type == GearType.Spur)
+                measures.Add(Measure("Bölümde diş kalınlığı", "Pitch tooth thickness", gear.ToothThickness));
             if (gear.Width > 0)
                 measures.Add(Measure("Diş genişliği", "Face width", gear.Width));
             if (gear.PipeDiameter > 0)

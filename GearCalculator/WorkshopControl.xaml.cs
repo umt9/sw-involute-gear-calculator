@@ -48,7 +48,7 @@ public partial class WorkshopControl : UserControl
                 RefreshMeasurements();
             };
         foreach (TextBox input in new[] { PlanMin, PlanMax, PlanModule, PlanAngle, PlanDistance, PlanRatio,
-                     PlanDistanceTolerance, PlanRatioTolerance, PlanArrangementAngle })
+                     PlanDistanceTolerance, PlanRatioTolerance, PlanArrangementAngle, PlanShift, PlanBacklash })
             input.TextChanged += (_, _) => ClearPlan();
         PinionRight.Checked += (_, _) => ClearPlan();
         PinionRight.Unchecked += (_, _) => ClearPlan();
@@ -82,7 +82,7 @@ public partial class WorkshopControl : UserControl
     private readonly record struct MeasureRequest(int Teeth, double Diameter, double Tolerance, double Angle);
     private readonly record struct PlanRequest(WorkshopKind Kind, double Module, double Angle, double Arrangement,
         bool PinionRight, double Distance, double Ratio, double DistanceTolerance, double RatioTolerance,
-        int MinTeeth, int MaxTeeth);
+        int MinTeeth, int MaxTeeth, double Shift, double Backlash);
     private sealed record ModuleRow(ModuleCandidate Candidate, string Module, string Diameter, string Error, string Status);
     private sealed record PairRow(PairCandidate Candidate, int Teeth1, int Teeth2, string Ratio, string Distance,
         string RatioError, string DistanceError, string Status);
@@ -167,6 +167,7 @@ public partial class WorkshopControl : UserControl
     private void UpdatePlannerLabels()
     {
         WorkshopKind kind = SelectedKind;
+        PlanAdjustments.Visibility = kind == WorkshopKind.ExternalSpur ? Visibility.Visible : Visibility.Collapsed;
         ArrangementPanel.Visibility = kind is WorkshopKind.ParallelHelical or WorkshopKind.StraightBevel ? Visibility.Visible : Visibility.Collapsed;
         PinionRight.Visibility = kind == WorkshopKind.ParallelHelical ? Visibility.Visible : Visibility.Collapsed;
         ArrangementLabel.Content = kind == WorkshopKind.StraightBevel ? L("Mil açısı Σ (°)", "Shaft angle Σ (°)") : L("Helis açısı |β| (°)", "Helix angle |β| (°)");
@@ -179,8 +180,8 @@ public partial class WorkshopControl : UserControl
         DistanceLabel.Content = kind == WorkshopKind.StraightBevel ? L("Dış koni R (mm)", "Outer cone R (mm)") : T("CenterDistance");
         PlanHint.Text = kind switch
         {
-            WorkshopKind.ExternalSpur => L("Profil kaydırmasız dış dişli çifti. Nominal merkez mesafesi a = m(z₁ + z₂)/2.",
-                "Unshifted external gears. Nominal center distance a = m(z₁ + z₂)/2."),
+            WorkshopKind.ExternalSpur => L("Çarkta x₂ = −x₁. Merkez mesafesi sabit kalır. Her dişli j/2 inceltilir.",
+                "Wheel shift x₂ = −x₁. Center distance is unchanged. Each tooth is thinned by j/2."),
             WorkshopKind.InternalSpur => L("Pinyon ve iç çember. a = m(z₂ − z₁)/2. Diş girişimi ayrıca denetlenmelidir.",
                 "Pinion and internal ring. a = m(z₂ − z₁)/2. Check tooth interference separately."),
             WorkshopKind.ParallelHelical => L("Profil kaydırmasız, paralel miller. Eşit büyüklükte ters yönlü helisler; mₜ = mₙ/cos β.",
@@ -195,6 +196,7 @@ public partial class WorkshopControl : UserControl
         PlanError.Text = "";
         WorkshopKind kind = SelectedKind;
         double arrangement = 0;
+        double shift = 0, backlash = 0;
         bool validArrangement =
             kind is WorkshopKind.ExternalSpur or WorkshopKind.InternalSpur ||
             (ReadPositive(PlanArrangementAngle, out arrangement) && arrangement >= WorkshopEngine.MinimumArrangementAngle &&
@@ -216,9 +218,17 @@ public partial class WorkshopControl : UserControl
         }
         else
         {
+            if (kind == WorkshopKind.ExternalSpur && (!ReadNumber(PlanShift, out shift) ||
+                !ReadNumber(PlanBacklash, out backlash) || !SpurPair.validAdjustment(module, shift, backlash)))
+            {
+                ClearPlan();
+                PlanError.Text = L("Kaydırma −0,5 ile 0,5 arasında, boşluk 0 ≤ j < πm olmalı.",
+                    "Shift must be −0.5 to 0.5 and backlash 0 ≤ j < πm.");
+                return;
+            }
             _plan = new(kind, module, angle, arrangement, PinionRight.IsChecked == true, distance, ratio,
-                distanceTolerance, ratioTolerance, min, max);
-            _pairs = WorkshopEngine.Plan(kind, module, arrangement, distance, ratio, distanceTolerance, ratioTolerance, min, max, angle);
+                distanceTolerance, ratioTolerance, min, max, shift, backlash);
+            _pairs = WorkshopEngine.Plan(kind, module, arrangement, distance, ratio, distanceTolerance, ratioTolerance, min, max, angle, shift, backlash);
         }
         RefreshPairs();
     }
@@ -288,11 +298,11 @@ public partial class WorkshopControl : UserControl
 
     private WorkshopJob? SelectedPair() =>
         _plan is PlanRequest p && PairGrid.SelectedItem is PairRow row
-            ? new(1, p.Kind, p.Module, row.Teeth1, row.Teeth2, p.Angle,
+            ? new(p.Shift == 0 && p.Backlash == 0 ? 1 : 2, p.Kind, p.Module, row.Teeth1, row.Teeth2, p.Angle,
                 p.Kind is WorkshopKind.ParallelHelical or WorkshopKind.StraightBevel ? p.Arrangement : null,
                 p.Kind == WorkshopKind.ParallelHelical && p.PinionRight,
                 TargetDistance: p.Distance, TargetRatio: p.Ratio,
-                DistanceTolerance: p.DistanceTolerance, RatioTolerance: p.RatioTolerance)
+                DistanceTolerance: p.DistanceTolerance, RatioTolerance: p.RatioTolerance, ProfileShift: p.Shift, Backlash: p.Backlash)
             : null;
 
     private void Import(WorkshopJob? job, bool second = false)
@@ -404,6 +414,11 @@ public partial class WorkshopControl : UserControl
         }
         Add(T("Module"), a?.Module, b?.Module);
         Add(T("PressureAngle"), a?.PressureAngle, b?.PressureAngle);
+        if (a?.Version == 2 || b?.Version == 2)
+        {
+            Add(T("Shift"), a?.ProfileShift, b?.ProfileShift);
+            Add(T("Backlash"), a?.Backlash, b?.Backlash);
+        }
         Add("z₁", a?.Teeth1, b?.Teeth1);
         Add("z₂", a?.Teeth2, b?.Teeth2);
         var (a1, a2) = JobGeometry(a);
@@ -475,7 +490,7 @@ public partial class WorkshopControl : UserControl
         if (job == null) return (null, null);
         if (job is { Kind: WorkshopKind.ExternalSpur, Teeth2: int z2 })
         {
-            var pair = SpurPair.spurGeometry(job.Module, job.Teeth1, z2, job.PressureAngle);
+            var pair = SpurPair.spurGeometry(job.Module, job.Teeth1, z2, job.PressureAngle, job.ProfileShift, job.Backlash);
             // Comparison needs reference diameters only. Import still builds the CAD profile.
             static GearData Diameters(double d, double da, double df, double db) => new()
             {
@@ -573,6 +588,8 @@ public partial class WorkshopControl : UserControl
         "SaveJob" => L("Kaydı dosyaya yaz", "Save job file"),
         "PlanTitle" => L("Dişli çifti hedefi", "Gear pair target"),
         "GearType" => L("Dişli tipi", "Gear type"),
+        "Shift" => L("Profil kaydırma x₁", "Profile shift x₁"),
+        "Backlash" => L("Çift boşluğu j (mm)", "Pair backlash j (mm)"),
         "Module" => L("Modül (mm)", "Module (mm)"),
         "CenterDistance" => L("Merkez a (mm)", "Center a (mm)"),
         "DistanceTolerance" => L("Mesafe ± (mm)", "Distance ± (mm)"),

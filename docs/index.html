@@ -56,6 +56,14 @@
               <span class="control"><input id="teeth-2" name="teeth2" type="text" inputmode="numeric" value="40" required></span>
             </label>
           </div>
+          <details class="adjustments">
+            <summary>Profil kaydırma ve diş boşluğu</summary>
+            <p class="basis">Merkez mesafesi sabit kalır. Çarkta ters kaydırma uygulanır. Toplam çevresel boşluk iki dişliye eşit dağıtılır.</p>
+            <div class="fields">
+              <label for="shift">Pinyon x₁<span class="control"><input id="shift" type="text" value="0" required></span></label>
+              <label for="backlash">Boşluk j<span class="control"><input id="backlash" inputmode="decimal" type="text" value="0" required><span>mm</span></span></label>
+            </div>
+          </details>
           <button class="primary" type="submit">Hesapla <span aria-hidden="true">→</span></button>
           <p id="form-error" role="status"></p>
         </form>
@@ -111,10 +119,10 @@
           <tr><th scope="row">Diş dibi çapı <span class="symbol">d<sub>f</sub></span></th><td><output data-result="df1">—</output></td><td><output data-result="df2">—</output></td></tr>
           <tr><th scope="row">Temel daire çapı <span class="symbol">d<sub>b</sub></span></th><td><output data-result="db1">—</output></td><td><output data-result="db2">—</output></td></tr>
           <tr><th scope="row">Çevresel adım <span class="symbol">p</span></th><td colspan="2"><output data-result="pitch">—</output></td></tr>
-          <tr><th scope="row">Diş kalınlığı <span class="symbol">s</span></th><td colspan="2"><output data-result="toothThickness">—</output></td></tr>
+          <tr><th scope="row">Diş kalınlığı <span class="symbol">s</span></th><td><output data-result="toothThickness">—</output></td><td><output data-result="toothThickness2">—</output></td></tr>
         </tbody>
       </table>
-      <p class="basis">Hesap, profil kaydırmasız dış düz dişliler ve standart tam diş yüksekliği içindir.</p>
+      <p class="basis">Dış düz dişli çifti · x₂ = −x₁. Şema temsilidir. Diş kalınlığı bölüm dairesinde ölçülür. Diş kökü, kesici radyüsü içermeyen referans geometridir.</p>
     </section>
     </section>
     <section id="measure" class="tool-page" aria-labelledby="measure-heading">
