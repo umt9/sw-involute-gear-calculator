@@ -1,0 +1,174 @@
+"use strict";
+const { spawn } = require("node:child_process");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+// node tests/graphite-browser.cjs <screenshots directory> [standalone preview HTML]
+const standalone = Boolean(process.argv[3]);
+const input = standalone ? path.resolve(process.argv[3]) : path.join(__dirname, "../docs/index.html");
+const evidence = path.resolve(process.argv[2]);
+fs.mkdirSync(evidence, { recursive: true });
+const profile = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "disli-web-profile-"));
+const chrome = spawn(process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", [
+  "--headless", "--disable-gpu", "--disable-extensions", "--no-first-run", "--remote-debugging-pipe",
+  "--user-data-dir=" + profile, "about:blank",
+], { windowsHide: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+let seq = 0;
+let buffer = "";
+const pending = new Map();
+chrome.stdio[4].setEncoding("utf8");
+chrome.stdio[4].on("data", (data) => {
+  buffer += data;
+  let end;
+  while ((end = buffer.indexOf("\0")) >= 0) {
+    const msg = JSON.parse(buffer.slice(0, end));
+    buffer = buffer.slice(end + 1);
+    if (!pending.has(msg.id)) continue;
+    const { resolve, reject } = pending.get(msg.id);
+    pending.delete(msg.id);
+    if (msg.error) reject(new Error(msg.error.message));
+    else resolve(msg.result);
+  }
+});
+function send(method, params = {}, sessionId) {
+  return new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + "\0");
+  });
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const timeout = setTimeout(() => {
+  console.error("Chrome check timed out.");
+  chrome.kill();
+  process.exit(1);
+}, 45000);
+
+(async () => {
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  const cmd = (method, params) => send(method, params, sessionId);
+  const evaluate = async (expression) => {
+    const result = await cmd("Runtime.evaluate", { expression, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception.description);
+    return result.result.value;
+  };
+  const wait = async (expression) => {
+    for (let i = 0; i < 50; i++) {
+      if (await evaluate(expression)) return;
+      await sleep(100);
+    }
+    assert.fail(expression);
+  };
+  const display = (fields) => evaluate(JSON.stringify(fields) +
+    '.map(key => document.querySelector("[data-result=" + key + "]").textContent)');
+
+  const device = (width, height) => cmd("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  const screenshot = async (tag) => {
+    const { data } = await cmd("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(path.join(evidence, tag + ".png"), Buffer.from(data, "base64"));
+  };
+  const state = (theme) => cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+  const field = (selector, value) => evaluate(
+    '((input, value) => { input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); })' +
+    '(document.querySelector("' + selector + '"), ' + JSON.stringify(value) + ')');
+  const site = require("node:http").createServer((req,res)=>{
+    const name = req.url==="/gear/"?"index.html":req.url.replace(/^\/gear\//,"");
+    const types={html:"text/html",js:"text/javascript",css:"text/css",webmanifest:"application/manifest+json",png:"image/png"};
+    if(!/^[a-z0-9.-]+$/.test(name)||!types[name.split(".").pop()])return res.writeHead(404).end();
+    res.setHeader("Content-Type",types[name.split(".").pop()]);
+    const asset = path.join(path.dirname(input), name);
+    if (!fs.existsSync(asset)) return res.writeHead(404).end();
+    res.end(fs.readFileSync(asset));
+  });
+  if (!standalone) await new Promise(resolve=>site.listen(0,"127.0.0.1",resolve));
+  site.unref();
+  const origin=standalone ? pathToFileURL(input).href : "http://127.0.0.1:"+site.address().port+"/gear/";
+  await device(1440,900);
+  await state("dark");
+  await cmd("Page.navigate",{url:origin});
+  await wait('document.querySelector("#gear-diagram path")');
+  const click = selector => evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+  const value = id => evaluate('document.getElementById("'+id+'").value');
+  assert.deepEqual(await display(["ratio","center","d1","d2"]), ["2","60","40","80"]);
+  await screenshot("desktop");
+  if (!standalone) {
+    await wait("navigator.serviceWorker.controller !== null");
+    await cmd("Network.enable");
+    await cmd("Network.emulateNetworkConditions",{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    site.close();
+    await cmd("Page.reload");
+    await sleep(500);
+    assert.deepEqual(await display(["center","ratio"]),["60","2"]);
+    console.log("PASS offline reload after stopping local web server");
+  }
+  await click('[data-zoom="25"]');
+  assert.equal(await evaluate('document.querySelector("#gear-diagram").style.transform'),"scale(1.25)");
+  await click('[data-zoom="0"]');
+  await field("#teeth-1","20.5");
+  assert.equal(await evaluate("document.querySelector('#download-csv').disabled"),true);
+  await click("#undo"); assert.equal(await value("teeth-1"),"20");
+  await click("#redo"); assert.equal(await value("teeth-1"),"20.5");
+  await click('[data-preset="reduction"]');
+  await click("#projects summary");
+  await field("#project-name","Redüktör");
+  await click("#save-project");
+  assert.equal(await value("project-list"),"Redüktör");
+  await click('[data-preset="standard"]');
+  await click("#open-project");
+  assert.equal(await value("teeth-2"),"60");
+  await cmd("Page.reload");
+  await sleep(500);
+
+  assert.equal(await value("teeth-2"),"60");
+  console.log("PASS reference, zoom, fraction, undo, redo, library, reload");
+  const upload = async job => {
+    await evaluate('(()=>{const f=new DataTransfer();f.items.add(new File(['+JSON.stringify(JSON.stringify(job))+'],"a.gearjob"));const i=document.getElementById("import-job");i.files=f.files;i.dispatchEvent(new Event("change"))})()');
+    await sleep(120);
+  };
+  const job={Version:1,Kind:"ExternalSpur",Module:2,Teeth1:20,PressureAngle:20};
+  await upload({...job,Teeth2:40});
+  assert.equal(await value("teeth-2"),"40");
+  await upload({...job,Version:2,Teeth2:44,ProfileShift:0.1,Backlash:0.02});
+  assert.equal(await value("shift"),"0,1");
+  await upload({...job,Teeth2:40.5});
+  assert.equal(await value("teeth-2"),"44");
+  await upload({...job,MeasuredDiameter:44,MeasurementTolerance:0.2});
+  assert.equal(await value("measurement-tolerance"),"0,2");
+  assert.equal(await evaluate('location.hash'),"#measure");
+  await click('#module-candidates tr:nth-child(2) input');
+  await click('#undo');
+  assert.equal(await evaluate("document.querySelector('#module-candidates input').checked"),true);
+  await click('a[href="#pair"]');
+  await sleep(100);
+  await click('[data-preset="standard"]');
+  console.log("PASS v1, v2, invalid file, measured project and candidate undo");
+  for(const width of [320,360,390,512,768,1024,1152,1440]){
+    await device(width,850);
+    await sleep(100);
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true,"overflow "+width);
+    const overflow=await evaluate('Array.from(document.querySelectorAll("main *")).filter(e=>e.clientWidth>1&&!e.closest("details:not([open])")&&e.scrollWidth>e.clientWidth+3).map(e=>[e.tagName,e.id,e.className.toString(),e.clientWidth,e.scrollWidth]).slice(0,4)');
+    assert.deepEqual(overflow.filter(e=>e[0]!=="THEAD" && e[1]!=="import-job"),[]);
+    if(width===390){await evaluate("window.scrollTo(0,0)");await sleep(120);await screenshot("mobile");}
+    await click("#projects summary");
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true,"library overflow "+width);
+    await click("#projects summary");
+  }
+  console.log("PASS layout 320–1440");
+  await click("#language");
+  await sleep(600);
+  await wait('document.documentElement.lang === "en" && document.querySelector("#drawing-title").textContent === "Preview"');
+  await screenshot("english");
+  await field("#teeth-1","20.5");
+  assert.match(await evaluate('document.querySelector("#form-error").textContent'), /whole pinion/);
+  console.log("PASS English and validation");
+
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+}).finally(async () => {
+  clearTimeout(timeout);
+  await send("Browser.close").catch(() => {});
+});

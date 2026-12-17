@@ -1,5 +1,8 @@
 (() => {
   const root = document.documentElement;
+  try {
+    if (window.localStorage.getItem("gear-language") === "en") root.lang = "en";
+  } catch { /* Turkish remains the default. */ }
   const preferenceQuery = window.matchMedia("(prefers-color-scheme: dark)");
   root.dataset.systemTheme = preferenceQuery.matches ? "dark" : "light";
   const storageKey = "gear-calculator-theme";
@@ -21,11 +24,11 @@
     function updateControl() {
       root.dataset.systemTheme = preferenceQuery.matches ? "dark" : "light";
       const dark = isDark();
-      const next = dark ? "Açık" : "Koyu";
+      const next = root.lang === "en" ? (dark ? "Light" : "Dark") : (dark ? "Açık" : "Koyu");
       label.textContent = next;
       icon.textContent = dark ? "☀" : "☾";
-      toggle.setAttribute("aria-label", `${next} temaya geç`);
-      themeColors.forEach((meta) => meta.content = dark ? "#101c1b" : "#f4f1e9");
+      toggle.setAttribute("aria-label", root.lang === "en" ? `${next} theme` : `${next} temaya geç`);
+      themeColors.forEach((meta) => meta.content = dark ? "#202327" : "#eef1f4");
     }
 
     toggle.addEventListener("click", () => {

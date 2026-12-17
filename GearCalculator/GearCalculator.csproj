@@ -8,8 +8,8 @@
     <UseWPF>true</UseWPF>
     <Product>Dişli Atölyesi</Product>
     <AssemblyTitle>Dişli Atölyesi</AssemblyTitle>
-    <Version>3.3.0</Version>
-    <FileVersion>3.3.0.0</FileVersion>
+    <Version>3.4.0</Version>
+    <FileVersion>3.4.0.0</FileVersion>
   </PropertyGroup>
 
 </Project>

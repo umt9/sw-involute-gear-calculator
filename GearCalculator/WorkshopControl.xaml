@@ -93,6 +93,15 @@
         </Style>
     </UserControl.Resources>
 
+    <DockPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <TextBox x:Name="ShelfTitle" Width="150" AutomationProperties.Name="Project name"/>
+            <Button x:Name="ShelfSave" Content="Kaydet"/>
+            <ComboBox x:Name="ShelfList" Width="190" DisplayMemberPath="Title" AutomationProperties.Name="Projects"/>
+            <Button x:Name="ShelfA" Content="A"/>
+            <Button x:Name="ShelfB" Content="B"/>
+            <TextBlock x:Name="ShelfStatus" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+        </WrapPanel>
     <TabControl x:Name="WorkshopTabs" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="10">
         <TabItem x:Name="MeasureTab" Header="Ölçüden Tanı">
             <Grid>
@@ -207,4 +216,5 @@
             </Grid>
         </TabItem>
     </TabControl>
+    </DockPanel>
 </UserControl>

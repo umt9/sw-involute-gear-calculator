@@ -10,8 +10,8 @@ Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırla
 
 | Platform | İçerik | Bağlantı |
 | --- | --- | --- |
-| Android 8+ | Çevrimdışı dişli çifti hesabı, açık/koyu tema ve CSV kaydetme. Güncel Android System WebView gerekir. | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.3.0/Disli-Atolyesi-Android.apk) |
-| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.3.0/Disli-Atolyesi-Windows-x64.exe) |
+| Android 8+ (v3.3.0) | Çevrimdışı dişli çifti hesabı, açık/koyu tema ve CSV kaydetme. Güncel Android System WebView gerekir. | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.3.0/Disli-Atolyesi-Android.apk) |
+| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.4.0/Disli-Atolyesi-Windows-x64.exe) |
 | Tarayıcı | Kurulum gerektirmeyen mobil ve masaüstü hesaplayıcı | [Canlı hesaplayıcı](https://umt9.github.io/sw-involute-gear-calculator/) |
 
 ## Düz dişli çiftini deneyin
@@ -25,6 +25,15 @@ Dış düz çiftlerde profil kaydırması dengelidir (x₂ = −x₁). Merkez me
 ## Windows ve SOLIDWORKS
 
 C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Yayımlanan 3.1.1 sürümünün konik dişli hesabı 45° koni açısı varsayar.
+
+### 3.4.0 · Graphite ve yerel projeler
+
+Bu sürüm Windows x64 ve web için yayımlandı. Android için son kararlı paket v3.3.0 olarak kalıyor.
+
+- Windows’ta tek dosyalık EXE’yi ayrı bir klasöre indirip çalıştırın. Tek Dişli ve Atölye aynı yerel kitaplığı kullanır. Hesaplanmış projeleri A ve B olarak karşılaştırabilirsiniz. SOLIDWORKS denklemleri Gelişmiş bölümündedir.
+- Web’de Projelerim ile adlandırılmış kayıt oluşturun. Taslaklar tarayıcının yerel depolamasında saklanır. Dil seçimi sayfayı yeniler. Uygulama ilk başarılı önbelleklemeden sonra çevrimdışı çalışır. İndirilen HTML tek başına açılabilir.
+- Cihazlar arasında aktarım için .gearjob kullanın. Web, desteklenen dış düz dişli çiftlerini ve listelenen modül adaylarıyla eşleşen ölçümleri açar. Windows’a özgü diğer kayıtları masaüstünde açın.
+- Windows EXE dosyası imzasızdır. Yayın dosyalarının SHA-256 özetleri SHA256SUMS.txt içindedir.
 
 ### 3.3.0 · Ortak hesaplama motoru
 
@@ -40,7 +49,7 @@ Windows EXE imzasızdır. Android uygulaması önceki yayınla aynı sertifikay�
 
 - Diş sayılarını ayırıcı olmadan yazın. Örneğin `1000` geçerlidir, `1.000` reddedilir. Modül ve ölçülerde virgül veya nokta kullanılabilir.
 - Web ve Android'de **Dişli Çifti** ekranı 3–10000 dişi destekler. Şema 240 dişe kadar dişleri çizer. Daha büyük dişlilerde yalnızca çapları gösterir.
-- **Ölçüden Tanı** ekranında dış çapı, diş sayısını ve toleransı girin. Önerilen modülü seçin. Her iki ekrandan **Windows kaydı** ile alınan `.gearjob` dosyasını Windows'ta **Atölye Araçları → Kayıtları Karşılaştır** ekranında açın. Windows için sınırlar 3–2000 diş ve 0° < α < 45° olup çakışan düz dişli profilleri kaydedilemez.
+- **Ölçüden Tanı** ekranında dış çapı, diş sayısını ve toleransı girin. Önerilen modülü seçin. Her iki ekrandan **.gearjob indir** ile alınan `.gearjob` dosyasını Windows'ta **Atölye Araçları → Kayıtları Karşılaştır** ekranında açın. Windows için sınırlar 3–2000 diş ve 0° < α < 45° olup çakışan düz dişli profilleri kaydedilemez.
 
 - **Tek Dişli** ekranında basınç açısını, helis açısını veya konik dişlinin bölüm konisi açısını girin. Önizlemede ölçeği ve referans dairelerini açarak çapları inceleyin.
 - **SOLIDWORKS** panelinden X/Y ifadelerini kopyalayın. Dış düz dişlide T1/T2 aralığı ve yanağı yerleştirme açısı da bulunur. **DXF dışa aktar** milimetre birimli, kapalı dış düz dişli konturu üretir. Kontur, kesici takım kök radyüsü, mil deliği ve kama yuvası için ayrı modelleme gerektiren bir CAD referansıdır.

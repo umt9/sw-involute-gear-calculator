@@ -1,5 +1,7 @@
 # Dişli Atölyesi for Android
 
+The 3.4.0 Android source is pending device testing. The latest stable Android APK is v3.3.0. The v3.4.0 release covers Windows and web.
+
 The Android app packages the workshop screens from `docs/` and opens them offline. It supports Android 8.0 and later with an up-to-date Android System WebView.
 
 - **Dişli Çifti** calculates a pair and exports CSV.

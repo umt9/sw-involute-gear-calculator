@@ -173,6 +173,13 @@
             <Border Style="{StaticResource SectionPanel}" Padding="14">
                 <DockPanel>
                     <TextBlock x:Name="lblMainTitle" DockPanel.Dock="Top" Text="Gear inputs" Style="{StaticResource PanelTitle}" Margin="0,0,0,7"/>
+                    <StackPanel DockPanel.Dock="Top">
+                        <WrapPanel>
+                            <Button x:Name="UndoDraft" Click="UndoDraft_Click" IsEnabled="False" Style="{StaticResource ToolButton}"/>
+                            <Button x:Name="RedoDraft" Click="RedoDraft_Click" IsEnabled="False" Style="{StaticResource ToolButton}" Margin="6,0"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="DraftStatus" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" FontSize="12" Margin="0,4" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                         <TextBlock x:Name="lblValidation" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,6" AutomationProperties.LiveSetting="Polite"/>
                         <Grid>
@@ -309,10 +316,24 @@
             <Border Grid.Column="4" Style="{StaticResource SectionPanel}" Padding="14">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
+                        <Expander x:Name="ProjectShelf" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,12">
+                            <StackPanel Margin="0,8,0,0">
+                                <TextBlock x:Name="ProjectLabel"/>
+                                <TextBox x:Name="ProjectName" MaxLength="60" AutomationProperties.LabeledBy="{Binding ElementName=ProjectLabel}"/>
+                                <Button x:Name="SaveSnapshot" Click="SaveSnapshot_Click" Style="{StaticResource ToolButton}" Margin="0,5"/>
+                                <ComboBox x:Name="Projects" DisplayMemberPath="Title" AutomationProperties.Name="{Binding Header, ElementName=ProjectShelf}"/>
+                                <WrapPanel Margin="0,6">
+                                    <Button x:Name="OpenSnapshot" Click="OpenSnapshot_Click" Style="{StaticResource ToolButton}"/>
+                                    <Button x:Name="RemoveSnapshot" Click="RemoveSnapshot_Click" Style="{StaticResource ToolButton}" Margin="6,0"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Expander>
                         <TextBlock x:Name="lblResultsTitle" Text="Results" Style="{StaticResource PanelTitle}" Margin="0,0,0,9"/>
                         <TextBox x:Name="txtTechData" Text="Waiting for results." Style="{StaticResource CodeBlock}" BorderThickness="0" Background="Transparent" Padding="0"/>
                         <Separator Margin="0,13" Background="{DynamicResource BorderBrush}"/>
-                        <TextBlock x:Name="lblEquations" Text="SolidWorks curve" Style="{StaticResource PanelTitle}" Margin="0,0,0,8"/>
+                        <Expander Foreground="{DynamicResource TextBrush}">
+                            <Expander.Header><TextBlock x:Name="lblEquations" Text="SOLIDWORKS"/></Expander.Header>
+                            <StackPanel Margin="0,8,0,0">
                         <TextBox x:Name="txtEquationX" Style="{StaticResource CodeBlock}" AutomationProperties.Name="X(t)"/>
                         <TextBox x:Name="txtEquationY" Style="{StaticResource CodeBlock}" AutomationProperties.Name="Y(t)" Margin="0,6,0,0"/>
                         <TextBox x:Name="txtRange" Style="{StaticResource CodeBlock}" AutomationProperties.Name="t1 / t2" Margin="0,6,0,0"/>
@@ -323,6 +344,8 @@
                             <Button x:Name="btnCopyY" Content="Copy Y" Style="{StaticResource ToolButton}" Tag="Y" Click="Copy_Click" IsEnabled="False" Margin="0,0,4,4"/>
                             <Button x:Name="btnCopyAll" Content="Copy all" Style="{StaticResource ToolButton}" Tag="All" Click="Copy_Click" IsEnabled="False" Margin="0,0,0,4"/>
                         </WrapPanel>
+                            </StackPanel>
+                        </Expander>
                         <Button x:Name="btnExport" Content="Export DXF" Style="{StaticResource ToolButton}" Click="Export_Click" IsEnabled="False" HorizontalAlignment="Left" Margin="0,9,0,0"/>
                         <TextBlock x:Name="lblDxfScope" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                         <Button x:Name="btnCompare" Content="Compare in workshop" Style="{StaticResource ToolButton}" Click="Compare_Click"

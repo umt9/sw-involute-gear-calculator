@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Dişli çiftinin geometrisini hesaplayın, ölçülen dişlinin modülünü bulun ve tasarımınızı Windows için kaydedin.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f4f1e9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101c1b" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#202327" media="(prefers-color-scheme: dark)">
   <title>Dişli Atölyesi</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
@@ -20,6 +20,7 @@
         <span>Dişli Atölyesi</span>
       </a>
       <div class="header-actions">
+        <button id="language" type="button" lang="en" aria-label="English">EN</button>
         <button id="theme-toggle" type="button" hidden>
           <span id="theme-icon" aria-hidden="true"></span>
           <span id="theme-label"></span>
@@ -29,10 +30,28 @@
     </div>
   </header>
   <main class="shell">
+    <div class="workspace-tools">
     <nav class="tool-nav" aria-label="Atölye araçları">
       <a href="#pair" aria-current="page">Dişli Çifti</a>
       <a href="#measure">Ölçüden Tanı</a>
     </nav>
+    <div class="project-bar panel">
+      <details id="projects">
+        <summary>Projelerim</summary>
+        <div class="library">
+          <label>Proje adı<input id="project-name" maxlength="60" placeholder="Örn. Redüktör"></label>
+          <button id="save-project">Yeni kayıt</button>
+          <label>Bu cihazdaki projeler<select id="project-list"></select></label>
+          <button id="open-project">Aç</button>
+          <button id="remove-project">Sil</button>
+          <label>Dosyadan aç (.gearjob)<input id="import-job" type="file" accept=".gearjob,application/json,application/octet-stream"></label>
+        </div>
+      </details>
+      <button id="undo" disabled>Geri al</button>
+      <button id="redo" disabled>Yinele</button>
+      <span id="project-status" role="status"></span>
+    </div>
+    </div>
     <section id="pair" class="tool-page" aria-labelledby="pair-heading">
     <div class="intro">
       <h1 id="pair-heading">Dişli Çifti</h1>
@@ -40,7 +59,7 @@
     </div>
     <div class="workbench">
       <section class="panel input-panel" aria-labelledby="input-title">
-        <h2 id="input-title">Giriş parametreleri</h2>
+        <h2 id="input-title">Ölçüler</h2>
         <form id="gear-form" novalidate>
           <div class="fields">
             <label for="module">Modül <span class="symbol">m</span>
@@ -79,7 +98,7 @@
       </section>
       <section class="panel drawing-panel" aria-labelledby="drawing-title">
         <div class="drawing-header">
-          <h2 id="drawing-title">Dişli çifti şeması</h2>
+          <h2 id="drawing-title">Önizleme</h2>
           <span>Ölçek temsili</span>
         </div>
         <div class="drawing">
@@ -87,8 +106,17 @@
             <title id="diagram-title">Pinyon ve çarkın kavrama şeması</title>
             <g id="diagram-gears"></g>
           </svg>
+          <div class="zoom" role="group" aria-label="Şema ölçeği">
+            <button type="button" data-zoom="-25" aria-label="Uzaklaştır">−</button>
+            <button type="button" data-zoom="0" aria-label="Ölçeği sıfırla" title="Ölçeği sıfırla">100%</button>
+            <button type="button" data-zoom="25" aria-label="Yakınlaştır">+</button>
+          </div>
         </div>
         <p id="diagram-note" role="status"></p>
+        <div class="quick-results" aria-hidden="true">
+          <span>Oran <output data-result="ratio">—</output><span class="ratio-base">:1</span></span>
+          <span>Merkez <output data-result="center">—</output> mm</span>
+        </div>
         <ul class="legend" aria-label="Şema göstergeleri">
           <li><span class="swatch first" aria-hidden="true"></span>Pinyon</li>
           <li><span class="swatch second" aria-hidden="true"></span>Çark</li>
@@ -98,15 +126,15 @@
     </div>
     <section class="panel results" aria-labelledby="results-title">
       <div class="results-header">
-        <h2 id="results-title">Hesap sonuçları</h2>
+        <h2 id="results-title">Sonuçlar</h2>
         <div class="export-actions">
           <button id="download-csv" class="export-button" type="button" disabled>CSV indir</button>
-          <button id="download-pair-job" class="export-button" type="button" disabled>Windows kaydı</button>
+          <button id="download-pair-job" class="export-button" type="button" disabled>.gearjob indir</button>
         </div>
       </div>
       <p id="pair-job-status" class="basis" role="status"></p>
       <dl class="key-results">
-        <div><dt>Dişli oranı <span class="symbol">i</span></dt><dd><output data-result="ratio">—</output></dd></div>
+        <div><dt>Dişli oranı <span class="symbol">i</span></dt><dd><output data-result="ratio">—</output><span class="ratio-base">:1</span></dd></div>
         <div><dt>Eksenler arası mesafe <span class="symbol">a</span></dt><dd><output data-result="center">—</output> <span>mm</span></dd></div>
         <div><dt>Teorik kavrama oranı <span class="symbol">ε<sub>α</sub></span></dt><dd><output data-result="contactRatio">—</output></dd></div>
       </dl>
@@ -147,7 +175,7 @@
         <section class="panel input-panel" aria-labelledby="candidate-title">
           <div class="results-header">
             <h2 id="candidate-title">Modül adayları</h2>
-            <button id="download-measure-job" class="export-button" type="button" disabled>Windows kaydı</button>
+            <button id="download-measure-job" class="export-button" type="button" disabled>.gearjob indir</button>
           </div>
           <p id="measure-summary" class="basis" role="status"></p>
           <table id="module-options" hidden>

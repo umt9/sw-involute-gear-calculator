@@ -14,6 +14,8 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
@@ -33,6 +35,8 @@ public final class MainActivity extends Activity {
     private static final int CREATE_EXPORT = 1;
     private static final int MAX_EXPORT_LENGTH = 16_384;
 
+    private static final int OPEN_PROJECT = 2;
+    private ValueCallback<Uri[]> pendingImport;
     private WebView webView;
     private String pendingExport;
 
@@ -57,6 +61,24 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         webView.setWebViewClient(new LocalPageClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (pendingImport != null || !HOME_URL.equals(Uri.parse(view.getUrl())
+                        .buildUpon().fragment(null).build().toString())) return false;
+                pendingImport = callback;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                try {
+                    startActivityForResult(intent, OPEN_PROJECT);
+                } catch (ActivityNotFoundException exception) {
+                    finishImport(null);
+                    showMessage(english ? "Cannot open file picker." : "Dosya seçici açılamadı.");
+                }
+                return true;
+            }
+        });
         webView.addJavascriptInterface(new ExportBridge(), "AndroidGearFiles");
 
         FrameLayout container = new FrameLayout(this);
@@ -81,8 +103,18 @@ public final class MainActivity extends Activity {
         state.putString(EXPORT_STATE, pendingExport);
     }
 
+    private void finishImport(Uri uri) {
+        ValueCallback<Uri[]> callback = pendingImport;
+        pendingImport = null;
+        if (callback != null) {
+            callback.onReceiveValue(uri != null && "content".equals(uri.getScheme())
+                    ? new Uri[]{uri} : null);
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        finishImport(null);
         webView.removeJavascriptInterface("AndroidGearFiles");
         ((FrameLayout) webView.getParent()).removeView(webView);
         webView.destroy();
@@ -165,7 +197,7 @@ public final class MainActivity extends Activity {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 } catch (ActivityNotFoundException exception) {
-                    showMessage("GitHub bağlantısını açacak bir tarayıcı bulunamadı.");
+                    showMessage(english ? "No browser available." : "GitHub bağlantısını açacak bir tarayıcı bulunamadı.");
                 }
             }
             return true;
@@ -177,7 +209,12 @@ public final class MainActivity extends Activity {
                 Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
     }
 
+    private volatile boolean english;
+
     public final class ExportBridge {
+        @JavascriptInterface
+        public void setEnglish(boolean enabled) { english = enabled; }
+
         @JavascriptInterface
         public void saveCsv(String csv) {
             save(csv, "text/csv", "disli-cifti.csv");
@@ -208,13 +245,17 @@ public final class MainActivity extends Activity {
             startActivityForResult(intent, CREATE_EXPORT);
         } catch (ActivityNotFoundException exception) {
             pendingExport = null;
-            showMessage("Dosya seçici açılamadı.");
+            showMessage(english ? "Cannot open file picker." : "Dosya seçici açılamadı.");
         }
     }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == OPEN_PROJECT) {
+            finishImport(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (request != CREATE_EXPORT) {
             return;
         }
@@ -229,10 +270,10 @@ public final class MainActivity extends Activity {
             }
             output.write(contents.getBytes(StandardCharsets.UTF_8));
         } catch (IOException | SecurityException exception) {
-            showMessage("Dosya kaydedilemedi.");
+            showMessage(english ? "File save failed." : "Dosya kaydedilemedi.");
             return;
         }
-        showMessage("Dosya kaydedildi.");
+        showMessage(english ? "File saved." : "Dosya kaydedildi.");
     }
 
     private void showMessage(String message) {

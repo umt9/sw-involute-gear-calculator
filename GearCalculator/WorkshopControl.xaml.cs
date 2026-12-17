@@ -514,8 +514,28 @@ public partial class WorkshopControl : UserControl
 
     private bool _refreshingLanguage;
 
+    internal WorkshopJob? ShelfSelection => WorkshopTabs.SelectedIndex switch
+    {
+        0 => SelectedMeasurement(),
+        1 => SelectedPair(),
+        _ => _jobA
+    };
+
+    internal void ShowProject(WorkshopJob job, string title, bool baseline)
+    {
+        if (baseline) { _jobA = job; _jobAPath = title; _jobAIsCurrent = false; }
+        else { _jobB = job; _jobBPath = title; }
+        CompareError.Text = "";
+        WorkshopTabs.SelectedIndex = 2;
+        RefreshComparison();
+    }
+
     private void RefreshLanguage()
     {
+        ShelfSave.Content = L("Projeye kaydet", "Save project");
+        ShelfA.Content = L("A’ya aç", "Open A");
+        ShelfB.Content = L("B’ye aç", "Open B");
+        ShelfTitle.ToolTip = L("Proje adı", "Project name");
         _refreshingLanguage = true;
         int previousKind = Math.Max(0, PlanKind.SelectedIndex);
         PlanKind.ItemsSource = Enum.GetValues<WorkshopKind>().Select(KindName).ToArray();

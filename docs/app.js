@@ -1,5 +1,150 @@
 "use strict";
 
+const english = typeof document !== "undefined" && document.documentElement.lang === "en";
+const locale = english ? "en-US" : "tr-TR";
+const translations = {
+  "Dişli Atölyesi": "Gear Workshop",
+  "GitHub deposu": "GitHub repository",
+  "Dişli Çifti": "Gear pair",
+  "Ölçüden Tanı": "Identify gear",
+  "Projelerim": "My projects",
+  "Proje adı": "Project name",
+  "Yeni kayıt": "Save new",
+  "Bu cihazdaki projeler": "Projects on this device",
+  "Aç": "Open",
+  "Sil": "Delete",
+  "Dosyadan aç (.gearjob)": "Import file (.gearjob)",
+  "Geri al": "Undo",
+  "Yinele": "Redo",
+  "Modülü, diş sayılarını ve basınç açısını girerek düz dişli çiftinin geometrisini hesaplayın.": "Enter module, tooth counts and pressure angle to calculate spur gear geometry.",
+  "Ölçüler": "Dimensions",
+  "Modül": "Module",
+  "Basınç açısı": "Pressure angle",
+  "Pinyon diş sayısı": "Pinion teeth",
+  "Çark diş sayısı": "Gear teeth",
+  "Profil kaydırma ve diş boşluğu": "Profile shift and backlash",
+  "Merkez mesafesi sabit kalır. Çarkta ters kaydırma uygulanır. Toplam çevresel boşluk iki dişliye eşit dağıtılır.": "Center distance stays fixed. Opposite shift is applied to the gear. Backlash is split equally.",
+  "Pinyon": "Pinion",
+  "Boşluk": "Backlash",
+  "Hesapla": "Calculate",
+  "Örnekler": "Examples",
+  "Standart": "Standard",
+  "Redüktör": "Reducer",
+  "Kompakt": "Compact",
+  "Önizleme": "Preview",
+  "Ölçek temsili": "Schematic",
+  "Pinyon ve çarkın kavrama şeması": "Gear mesh diagram",
+  "Oran": "Ratio",
+  "Merkez": "Center",
+  "Çark": "Gear",
+  "Bölüm dairesi": "Pitch circle",
+  "Sonuçlar": "Results",
+  "CSV indir": "Export CSV",
+  ".gearjob indir": "Export .gearjob",
+  "Dişli oranı": "Gear ratio",
+  "Eksenler arası mesafe": "Center distance",
+  "Teorik kavrama oranı": "Theoretical contact ratio",
+  "Ölçü": "Dimension",
+  "Pinyon (mm)": "Pinion (mm)",
+  "Çark (mm)": "Gear (mm)",
+  "Bölüm çapı": "Pitch diameter",
+  "Diş üstü çapı": "Tip diameter",
+  "Diş dibi çapı": "Root diameter",
+  "Temel daire çapı": "Base diameter",
+  "Çevresel adım": "Circular pitch",
+  "Diş kalınlığı": "Tooth thickness",
+  "Dış düz dişli çifti · x₂ = −x₁. Şema temsilidir. Diş kalınlığı bölüm dairesinde ölçülür. Diş kökü, kesici radyüsü içermeyen referans geometridir.": "External spur gears · x₂ = −x₁. Schematic only. Thickness is measured at the pitch circle. Root geometry excludes cutter radius.",
+  "Dış çapı ve diş sayısını girerek olası modülleri karşılaştırın. Hesap standart, profil kaydırmasız dış düz dişli içindir.": "Compare candidate modules using outside diameter and tooth count for a standard external spur gear without profile shift.",
+  "Dişli ölçüleri": "Gear dimensions",
+  "Dış çap": "Outside diameter",
+  "Ölçüm toleransı": "Measurement tolerance",
+  "Diş sayısı": "Tooth count",
+  "Modülleri bul": "Find modules",
+  "Modül adayları": "Candidate modules",
+  "Çap farkı": "Diameter deviation",
+  "Tolerans": "Tolerance",
+  "Dişli Atölyesi ana sayfa": "Gear Workshop home",
+  "Atölye araçları": "Workshop tools",
+  "Şema ölçeği": "Diagram scale",
+  "Uzaklaştır": "Zoom out",
+  "Yakınlaştır": "Zoom in",
+  "Ölçeği sıfırla": "Reset zoom",
+  "Şema göstergeleri": "Diagram legend",
+  "Örn. Redüktör": "e.g. Reducer",
+  "Koyu": "Dark",
+  "Açık": "Light",
+  "Uygun": "Within",
+  "Dışında": "Outside",
+  "Taslak bu cihazda": "Draft saved locally",
+  "Taslak geri yüklendi": "Draft restored",
+  "Yerel taslak okunamadı.": "Could not read the local draft.",
+  "Kitaplık okunamadı. Yerel depolamayı kontrol edin.": "Cannot read library. Check local storage.",
+  "Taslak kaydedilemedi. Dosya olarak yedekleyin.": "Cannot save draft. Export a backup file.",
+  "Proje adı girin.": "Enter a project name.",
+  "Önce geçerli bir hesaplama yapın.": "Complete a valid calculation first.",
+  "Bu ad kullanılıyor. Farklı bir ad seçin.": "Name already taken. Choose another.",
+  "Proje bu cihazda kaydedildi.": "Project saved locally.",
+  "Kaydedilemedi. Depolamayı kontrol edin.": "Save failed. Check storage.",
+  "Proje okunamadı.": "Could not read project.",
+  "Proje silindi.": "Project deleted.",
+  "Silinemedi.": "Delete failed.",
+  "Dosya 64 KB sınırını aşıyor.": "File exceeds 64 KB.",
+  "Dosya okunamadı.": "Could not read file.",
+  "Dosya açıldı. Geri alabilirsiniz.": "File opened. Undo available.",
+  "Geçersiz .gearjob dosyası.": "Invalid .gearjob file.",
+  "Kayıt sürümü veya ölçüler geçersiz.": "Invalid file version or dimensions.",
+  "Bu proje türünü Windows uygulamasında açın.": "Open this project type in the Windows app.",
+  "Özel ölçüm modülünü Windows uygulamasında açın.": "Open this custom module in the Windows app.",
+  "Çevrimdışı çalışma etkinleştirilemedi.": "Offline mode unavailable.",
+  "Dış çap için 0’dan büyük ve en fazla 1000000 mm olan bir ölçü girin.": "Outside diameter must be positive and at most 1000000 mm.",
+  "Diş sayısı için sadece rakam kullanın (3–2000).": "Enter a whole tooth count (3–2000).",
+  "Ölçüm toleransı 0 ile 1000000 mm arasında olmalıdır.": "Tolerance must be between 0 and 1000000 mm.",
+  "Basınç açısı 0° ile 45° arasında olmalıdır.": "Pressure angle must be between 0° and 45°.",
+  "Seçili modül ölçüm toleransının dışında.": "Selected module is outside tolerance.",
+  "Modül 0,000001 ile 10000 mm arasında olmalıdır.": "Module must be between 0.000001 and 10000 mm.",
+  "Pinyon diş sayısı için sadece rakam kullanın (3–10000).": "Enter whole pinion teeth (3–10000).",
+  "Çark diş sayısı için sadece rakam kullanın (3–10000).": "Enter whole gear teeth (3–10000).",
+  "Basınç açısı 0° ile 90° arasında olmalıdır.": "Pressure angle must be between 0° and 90°.",
+  "Pinyon kaydırma katsayısı −0,5 ile 0,5 arasında olmalıdır.": "Pinion shift must be between −0.5 and 0.5.",
+  "Boşluk sıfır veya pozitif ve dairesel adımdan küçük olmalıdır.": "Backlash must be nonnegative and less than circular pitch.",
+  "Profil oluşmuyor. Kaydırmayı veya boşluğu azaltın, diş sayısını ve açıyı kontrol edin.": "Invalid profile. Reduce shift or backlash and check teeth and angle.",
+  "Windows kaydı için diş sayısı en fazla 2000, basınç açısı 45°’den küçük olmalıdır.": "Windows files support up to 2000 teeth and angles below 45°.",
+  "Bu diş sayısı ve açıda diş yanakları çakışıyor. Windows kaydı için diş sayısını veya basınç açısını değiştirin.": "Flanks overlap. Change tooth count or pressure angle to export."
+};
+function tr(text) {
+  return english && Object.prototype.hasOwnProperty.call(translations, text) ? translations[text] : text;
+}
+
+function setupLanguage(doc) {
+  const button = doc.getElementById("language");
+  if (english) {
+    doc.title = tr(doc.title);
+    const nodes = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode;
+      if (node.parentElement.tagName === "SCRIPT") continue;
+      const key = node.data.trim();
+      if (key && tr(key) !== key) node.data = node.data.replace(key, tr(key));
+    }
+    for (const el of doc.querySelectorAll("[aria-label], [placeholder], [title]")) {
+      for (const name of ["aria-label", "placeholder", "title"]) {
+        if (el.hasAttribute(name)) el.setAttribute(name, tr(el.getAttribute(name)));
+      }
+    }
+    button.lang = "tr";
+    button.textContent = "TR";
+    button.setAttribute("aria-label", "Türkçe");
+  }
+  button.addEventListener("click", () => {
+    try {
+      localStorage.setItem("gear-language", english ? "tr" : "en");
+      location.reload();
+    } catch {
+      doc.getElementById("project-status").textContent = "Dil / Language: enable local storage.";
+    }
+  });
+}
+
 const presets = {
   standard: [2, 20, 40, 20],
   reduction: [2.5, 20, 60, 20],
@@ -26,12 +171,12 @@ const fields = [
   ["db2", "Dişli 2 temel daire çapı (db2)", "mm"],
 ];
 
-const displayNumber = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
-const workshopNumber = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 6 });
-const smallNumber = new Intl.NumberFormat("tr-TR", { maximumSignificantDigits: 4 });
-const scientificNumber = new Intl.NumberFormat("tr-TR", { notation: "scientific", maximumSignificantDigits: 5 });
+const displayNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
+const workshopNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
+const smallNumber = new Intl.NumberFormat(locale, { maximumSignificantDigits: 4 });
+const scientificNumber = new Intl.NumberFormat(locale, { notation: "scientific", maximumSignificantDigits: 5 });
 const maxDrawnTeeth = 240;
-const profileWarning = "Bu diş sayısı ve açıda diş yanakları çakışıyor. Windows kaydı için diş sayısını veya basınç açısını değiştirin.";
+const profileWarning = tr("Bu diş sayısı ve açıda diş yanakları çakışıyor. Windows kaydı için diş sayısını veya basınç açısını değiştirin.");
 
 function formatResult(key, value) {
   if (value !== 0 && Math.abs(value) < 1e-9) return scientificNumber.format(value);
@@ -205,10 +350,10 @@ function setupMeasurement(document) {
       index === 1 ? parseTeeth(input.value, 2000) : parseDecimal(input.value));
     const messages = [
       diameter > 0 && diameter <= 1000000 && diameter / (teeth + 2) !== 0
-        ? "" : "Dış çap için 0’dan büyük ve en fazla 1000000 mm olan bir ölçü girin.",
-      Number.isInteger(teeth) ? "" : "Diş sayısı için sadece rakam kullanın (3–2000).",
-      tolerance >= 0 && tolerance <= 1000000 ? "" : "Ölçüm toleransı 0 ile 1000000 mm arasında olmalıdır.",
-      angle > 0 && angle < 45 ? "" : "Basınç açısı 0° ile 45° arasında olmalıdır.",
+        ? "" : tr("Dış çap için 0’dan büyük ve en fazla 1000000 mm olan bir ölçü girin."),
+      Number.isInteger(teeth) ? "" : tr("Diş sayısı için sadece rakam kullanın (3–2000)."),
+      tolerance >= 0 && tolerance <= 1000000 ? "" : tr("Ölçüm toleransı 0 ile 1000000 mm arasında olmalıdır."),
+      angle > 0 && angle < 45 ? "" : tr("Basınç açısı 0° ile 45° arasında olmalıdır."),
     ];
     const invalid = messages.findIndex(Boolean);
     if (invalid !== -1) {
@@ -218,15 +363,15 @@ function setupMeasurement(document) {
       return;
     }
     const candidates = measureGear(teeth, diameter, tolerance);
-    summary.textContent = `Ölçüden hesaplanan modül ${formatMeasurement(diameter / (teeth + 2))} mm.`;
+    summary.textContent = `${english ? "Measured module" : "Ölçüden hesaplanan modül"} ${formatMeasurement(diameter / (teeth + 2))} mm.`;
     if (!candidates.some((candidate) => candidate.withinTolerance)) {
-      summary.textContent += " Listelenen adayların tamamı tolerans dışında.";
+      summary.textContent += english ? " All candidates are outside tolerance." : " Listelenen adayların tamamı tolerans dışında.";
     }
     function select(candidate) {
       job = createGearJob({ module: candidate.module, teeth1: teeth, angle, diameter, tolerance });
       save.disabled = !job;
       status.textContent = !job ? profileWarning :
-        candidate.withinTolerance ? "" : "Seçili modül ölçüm toleransının dışında.";
+        candidate.withinTolerance ? "" : tr("Seçili modül ölçüm toleransının dışında.");
     }
     for (const [index, candidate] of candidates.entries()) {
       const row = rows.insertRow();
@@ -241,7 +386,7 @@ function setupMeasurement(document) {
       row.insertCell().append(choice);
       row.insertCell().textContent = formatMeasurement(candidate.expectedDiameter) + " mm";
       row.insertCell().textContent = formatMeasurement(candidate.error) + " mm";
-      row.insertCell().textContent = candidate.withinTolerance ? "Uygun" : "Dışında";
+      row.insertCell().textContent = candidate.withinTolerance ? tr("Uygun") : tr("Dışında");
     }
     table.hidden = false;
     select(candidates[0]);
@@ -314,6 +459,7 @@ function undercutAdvisory(result) {
     return "";
   }
   const gears = result.undercutGears.map((index) => `Dişli ${index}`).join(" ve ");
+  if (english) return "Undercut risk on gear " + result.undercutGears.join(" and ") + ". Actual contact ratio may differ.";
   return `${gears} için diş dibi oyulması riski var. Gerçek kavrama oranı teorik değerden farklı olabilir.`;
 }
 
@@ -337,9 +483,28 @@ function createCsv(results) {
   return "\uFEFF" + ["Ölçü;Değer;Birim", ...lines].join("\r\n") + "\r\n";
 }
 
-function gearOutline(teeth, rootRadius, tipRadius, phase) {
+// Sample a single involute flank and mirror it for each tooth. The section
+// under the base circle is schematic, not a manufactured root fillet.
+function flankSamples(teeth, root, tip, base, pitch, thickness) {
+  const halfBase = thickness / (2 * pitch) + involuteAt(pitch / base);
+  const half = r => halfBase - involuteAt(r / base);
+  if (!hasFlankClearance(teeth, half(root), half(tip))) return null;
+  const start = Math.max(root, base);
+  const samples = [[half(root), root]];
+  for (let i = 0; i <= 10; ++i) {
+    const radius = start + (tip - start) * (i / 10) ** 2;
+    samples.push([half(radius), radius]);
+  }
+  return samples;
+}
+
+function gearOutline(teeth, rootRadius, tipRadius, phase, samples) {
   const step = 2 * Math.PI / teeth;
-  const toothProfile = [
+  const stepProfile = samples && samples.map(([a, r]) => [a / step, r]);
+  const toothProfile = samples ? [
+    [-0.5, rootRadius], ...stepProfile.map(([a, r]) => [-a, r]),
+    [0, tipRadius], ...stepProfile.reverse(),
+  ] : [
     [-0.5, rootRadius],
     [-0.32, rootRadius],
     [-0.20, tipRadius],
@@ -372,7 +537,9 @@ function renderDiagram(svg, graphics, result) {
     const radius = pitch * scale / 2;
     const hub = radius * 0.16;
     const outline = teeth <= maxDrawnTeeth
-      ? `<path class="gear-body gear-${index}" d="${gearOutline(teeth, root * scale / 2, tip * scale / 2, phase)}"/>`
+      ? `<path class="gear-body gear-${index}" d="${gearOutline(teeth, root * scale / 2, tip * scale / 2, phase,
+        flankSamples(teeth, root * scale / 2, tip * scale / 2, baseCircle * scale / 2,
+          radius, (index === 1 ? result.toothThickness : result.toothThickness2) * scale))}"/>`
       : `<circle class="gear-body gear-${index}" r="${tip * scale / 2}"/>`;
     return `<g transform="translate(${x} ${y})">
       ${outline}
@@ -389,13 +556,14 @@ function renderDiagram(svg, graphics, result) {
     ${gear(2, x2, result.teeth2, result.da2, result.df2, result.d2, result.db2, Math.PI + Math.PI / result.teeth2)}
     <path class="centerline" d="M20 ${y}H580"/>
     <circle class="axis-mark" cx="${pitchPoint}" cy="${y}" r="3"/>
-    <text class="diagram-label" x="150" y="21" text-anchor="middle">Pinyon · ${result.teeth1} diş</text>
-    <text class="diagram-label" x="450" y="21" text-anchor="middle">Çark · ${result.teeth2} diş</text>
+    <text class="diagram-label" x="150" y="21" text-anchor="middle">${tr("Pinyon")} · ${result.teeth1} ${english ? "teeth" : "diş"}</text>
+    <text class="diagram-label" x="450" y="21" text-anchor="middle">${tr("Çark")} · ${result.teeth2} ${english ? "teeth" : "diş"}</text>
     <text class="diagram-label" x="${width / 2}" y="310" text-anchor="middle">a = ${displayNumber.format(result.center)} mm</text>`;
 }
 
 function diagramNote(teeth1, teeth2) {
   const simplified = [teeth1 > maxDrawnTeeth && "Pinyon", teeth2 > maxDrawnTeeth && "Çark"].filter(Boolean);
+  if (english && simplified.length) return "Only diameters are shown above " + maxDrawnTeeth + " teeth.";
   return simplified.length ? `${simplified.join(" ve ")} için yalnızca çaplar gösteriliyor. ${maxDrawnTeeth} dişin üzerinde şema sadeleştirilir.` : "";
 }
 
@@ -411,6 +579,20 @@ function setupCalculator(document) {
   const downloadPairJob = document.querySelector("#download-pair-job");
   const pairJobStatus = document.querySelector("#pair-job-status");
   const diagram = document.querySelector("#gear-diagram");
+  const zoomButtons = document.querySelectorAll("[data-zoom]");
+  let zoom = 100;
+  for (const button of zoomButtons) {
+    button.addEventListener("click", () => {
+      const step = Number(button.dataset.zoom);
+      zoom = step ? Math.max(50, Math.min(200, zoom + step)) : 100;
+      diagram.style.transform = `scale(${zoom / 100})`;
+      for (const control of zoomButtons) {
+        const delta = Number(control.dataset.zoom);
+        if (!delta) control.textContent = `${zoom}%`;
+        control.disabled = zoom + delta < 50 || zoom + delta > 200;
+      }
+    });
+  }
   const graphics = document.querySelector("#diagram-gears");
   const note = document.querySelector("#diagram-note");
   const outputs = document.querySelectorAll("[data-result]");
@@ -431,17 +613,17 @@ function setupCalculator(document) {
     const [module, teeth1, teeth2, angle, shift, backlash] = values;
     const messages = [
       Number.isFinite(module) && module >= 0.000001 && module <= 10000
-        ? "" : "Modül 0,000001 ile 10000 mm arasında olmalıdır.",
-      Number.isInteger(teeth1) ? "" : "Pinyon diş sayısı için sadece rakam kullanın (3–10000).",
-      Number.isInteger(teeth2) ? "" : "Çark diş sayısı için sadece rakam kullanın (3–10000).",
+        ? "" : tr("Modül 0,000001 ile 10000 mm arasında olmalıdır."),
+      Number.isInteger(teeth1) ? "" : tr("Pinyon diş sayısı için sadece rakam kullanın (3–10000)."),
+      Number.isInteger(teeth2) ? "" : tr("Çark diş sayısı için sadece rakam kullanın (3–10000)."),
       angle > 0 && angle < 90
-        ? "" : "Basınç açısı 0° ile 90° arasında olmalıdır.",
-      Math.abs(shift) <= 0.5 ? "" : "Pinyon kaydırma katsayısı −0,5 ile 0,5 arasında olmalıdır.",
-      backlash >= 0 && backlash < Math.PI * module ? "" : "Boşluk sıfır veya pozitif ve dairesel adımdan küçük olmalıdır.",
+        ? "" : tr("Basınç açısı 0° ile 90° arasında olmalıdır."),
+      Math.abs(shift) <= 0.5 ? "" : tr("Pinyon kaydırma katsayısı −0,5 ile 0,5 arasında olmalıdır."),
+      backlash >= 0 && backlash < Math.PI * module ? "" : tr("Boşluk sıfır veya pozitif ve dairesel adımdan küçük olmalıdır."),
     ];
     if (!messages.some(Boolean) && (shift || backlash) &&
         (!hasSpurProfile(module, teeth1, angle, shift, backlash) || !hasSpurProfile(module, teeth2, angle, -shift, backlash))) {
-      messages[4] = "Profil oluşmuyor. Kaydırmayı veya boşluğu azaltın, diş sayısını ve açıyı kontrol edin.";
+      messages[4] = tr("Profil oluşmuyor. Kaydırmayı veya boşluğu azaltın, diş sayısını ve açıyı kontrol edin.");
     }
     inputs.forEach((input, index) => input.setAttribute("aria-invalid", String(Boolean(messages[index]))));
     const message = messages.find(Boolean) || "";
@@ -467,7 +649,7 @@ function setupCalculator(document) {
     downloadPairJob.disabled = !pairJob;
     pairJobStatus.textContent = !result || pairJob ? "" :
       teeth1 > 2000 || teeth2 > 2000 || angle >= 45
-        ? "Windows kaydı için diş sayısı en fazla 2000, basınç açısı 45°’den küçük olmalıdır."
+        ? tr("Windows kaydı için diş sayısı en fazla 2000, basınç açısı 45°’den küçük olmalıdır.")
         : profileWarning;
     note.textContent = result ? diagramNote(teeth1, teeth2) : "";
     for (const output of outputs) {
@@ -497,7 +679,7 @@ function setupCalculator(document) {
     button.addEventListener("click", () => {
       const preset = presets[button.dataset.preset].concat([0, 0]);
       inputs.forEach((input, index) => {
-        input.value = input.type === "number" ? String(preset[index]) : String(preset[index]).replace(".", ",");
+        input.value = input.type === "number" ? String(preset[index]) : String(preset[index]).replace(".", english ? "." : ",");
       });
       update();
     });
@@ -519,13 +701,214 @@ function setupCalculator(document) {
   update();
 }
 
+// Project files are data only. Reject unsupported Windows tools rather than
+// silently discarding parameters when the user saves a round trip.
+function readGearJob(text) {
+  const job = JSON.parse(text.replace(/^\uFEFF/, ""));
+  if (!job || job.Kind !== "ExternalSpur" || job.SingleGear != null ||
+      job.ArrangementAngle != null || job.PinionRightHand ||
+      [job.TargetDistance, job.TargetRatio, job.DistanceTolerance, job.RatioTolerance].some(x => x != null))
+    throw new Error(tr("Bu proje türünü Windows uygulamasında açın."));
+  const { Module: m, Teeth1: a, Teeth2: b, PressureAngle: angle,
+    ProfileShift: shift = 0, Backlash: gap = 0, MeasuredDiameter: d, MeasurementTolerance: t } = job;
+  const pair = b != null;
+  if (job.Version !== (shift || gap ? 2 : 1) || (pair && (d != null || t != null)) ||
+      !createGearJob({ module: m, teeth1: a, teeth2: pair ? b : undefined, angle,
+        shift, backlash: gap, diameter: d, tolerance: t }))
+    throw new Error(tr("Kayıt sürümü veya ölçüler geçersiz."));
+  const selected = pair ? -1 : measureGear(a, d, t).findIndex(c => c.module === m);
+  if (!pair && selected < 0) throw new Error(tr("Özel ölçüm modülünü Windows uygulamasında açın."));
+  // Plain decimal strings are required even for very small Windows values.
+  const values = (pair ? [m, angle, a, b, shift, gap] : [d, t, a, angle]).map(value => {
+    const [mantissa, exponent] = String(Math.abs(value)).split("e-");
+    const decimal = exponent ? "0." + "0".repeat(Number(exponent) - 1) + mantissa.replace(".", "") : mantissa;
+    return (value < 0 ? "-" : "") + decimal.replace(".", english ? "." : ",");
+  });
+  return { tool: pair ? "pair" : "measure", values, selected };
+}
+
+function setupProjects(doc) {
+  const get = id => doc.getElementById(id);
+  const prefix = "disli.v1.";
+  const status = message => { get("project-status").textContent = message; };
+  const forms = { pair: get("gear-form"), measure: get("measure-form") };
+  const active = () => location.hash === "#measure" ? "measure" : "pair";
+  const ids = {
+    pair: ["module", "pressure-angle", "teeth-1", "teeth-2", "shift", "backlash"],
+    measure: ["measured-diameter", "measurement-tolerance", "measured-teeth", "measured-angle"]
+  };
+  const fieldsFor = tool => ids[tool].map(get);
+  const choices = () => Array.from(doc.querySelectorAll("#module-candidates input"));
+  const capture = tool => ({
+    tool, values: fieldsFor(tool).map(input => input.value),
+    selected: tool === "measure" ? choices().findIndex(radio => radio.checked) : -1
+  });
+  const histories = {};
+  function validate(state) {
+    if (!state || !["pair", "measure"].includes(state.tool) || !Array.isArray(state.values) ||
+        state.values.length !== fieldsFor(state.tool).length ||
+        !state.values.every(v => typeof v === "string" && v.length <= 512) ||
+        !Number.isInteger(state.selected) || state.selected < -1 || state.selected > 7)
+      throw new Error("Bozuk kayıt");
+    return state;
+  }
+  function apply(state) {
+    validate(state);
+    const { tool, values, selected } = state;
+    fieldsFor(tool).forEach((field, i) => { field.value = values[i]; });
+    forms[tool].dispatchEvent(new Event("input"));
+    if (tool === "measure" && selected >= 0) {
+      forms.measure.dispatchEvent(new Event("submit", { cancelable: true }));
+      const radio = choices()[selected];
+      if (radio) {
+        radio.checked = true;
+        radio.dispatchEvent(new Event("change"));
+      }
+    }
+    if (tool === "pair" && (parseDecimal(values[5]) || Number(values[4].replace(",", "."))))
+      doc.querySelector(".adjustments").open = true;
+  }
+  function buttons() {
+    const { past, future } = histories[active()];
+    get("undo").disabled = !past.length;
+    get("redo").disabled = !future.length;
+  }
+  function persist(tool) {
+    const h = histories[tool];
+    try {
+      localStorage.setItem(prefix + tool, JSON.stringify(validate(h.current)));
+      status(tr("Taslak bu cihazda"));
+    } catch { status(tr("Taslak kaydedilemedi. Dosya olarak yedekleyin.")); }
+    buttons();
+  }
+  function record(tool) {
+    const h = histories[tool], next = capture(tool);
+    if (JSON.stringify(next) === JSON.stringify(h.current)) return;
+    h.past.push(h.current);
+    if (h.past.length > 60) h.past.shift();
+    h.future = [];
+    h.current = next;
+    persist(tool);
+  }
+  for (const tool of Object.keys(forms)) {
+    try {
+      const raw = localStorage.getItem(prefix + tool);
+      if (raw) {
+        const draft = validate(JSON.parse(raw));
+        if (draft.tool !== tool) throw new Error();
+        apply(draft);
+        status(tr("Taslak geri yüklendi"));
+      }
+    } catch { status(tr("Yerel taslak okunamadı.")); }
+    histories[tool] = { past: [], future: [], current: capture(tool) };
+    forms[tool].addEventListener("input", e => { if (e.target.id && e.target !== forms[tool]) record(tool); });
+    forms[tool].addEventListener("submit", () => record(tool));
+  }
+  doc.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => record("pair")));
+  get("module-candidates").addEventListener("change", () => record("measure"));
+  for (const [id, from, to] of [["undo", "past", "future"], ["redo", "future", "past"]]) {
+    get(id).onclick = () => {
+      const tool = active(), h = histories[tool];
+      if (!h[from].length) return;
+      h[to].push(h.current);
+      h.current = h[from].pop();
+      apply(h.current);
+      persist(tool);
+    };
+  }
+  window.addEventListener("hashchange", buttons);
+  buttons();
+
+  const list = get("project-list"), name = get("project-name");
+  const key = prefix + "library";
+  function library() {
+    const items = JSON.parse(localStorage.getItem(key) || "[]");
+    if (!Array.isArray(items) || items.some(item => !item || typeof item.name !== "string" || !validate(item.state)))
+      throw new Error();
+    return items;
+  }
+  function refresh() {
+    try {
+      const selected = list.value;
+      list.length = 0;
+      for (const item of library()) list.add(new Option(item.name, item.name));
+      if (Array.from(list.options).some(o => o.value === selected)) list.value = selected;
+    } catch { status(tr("Kitaplık okunamadı. Yerel depolamayı kontrol edin.")); }
+    get("open-project").disabled = get("remove-project").disabled = !list.length;
+  }
+  function open(state) {
+    validate(state);
+    location.hash = state.tool;
+    apply(state);
+    record(state.tool);
+    buttons();
+    get("projects").open = false;
+  }
+  get("save-project").onclick = () => {
+    const title = name.value.trim();
+    if (!title) { name.focus(); return status(tr("Proje adı girin.")); }
+    const state = capture(active());
+    if (state.tool === "pair" ? get("download-csv").disabled : state.selected < 0)
+      return status(tr("Önce geçerli bir hesaplama yapın."));
+    try {
+      const items = library();
+      if (items.some(item => item.name === title)) return status(tr("Bu ad kullanılıyor. Farklı bir ad seçin."));
+      items.unshift({ name: title, state: validate(state) });
+      localStorage.setItem(key, JSON.stringify(items));
+      refresh();
+      list.value = title;
+      name.value = "";
+      status(tr("Proje bu cihazda kaydedildi."));
+    } catch { status(tr("Kaydedilemedi. Depolamayı kontrol edin.")); }
+  };
+  get("open-project").onclick = () => {
+    try { open(library().find(i => i.name === list.value).state); }
+    catch { status(tr("Proje okunamadı.")); refresh(); }
+  };
+  get("remove-project").onclick = () => {
+    if (!window.confirm(english ? "Delete local project " + list.value + "?" : "“" + list.value + "” adlı yerel proje silinsin mi?")) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(library().filter(i => i.name !== list.value)));
+      refresh();
+      status(tr("Proje silindi."));
+    } catch { status(tr("Silinemedi.")); }
+  };
+  get("import-job").onchange = event => {
+    const input = event.target, file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > 65536) return status(tr("Dosya 64 KB sınırını aşıyor."));
+    const reader = new FileReader();
+    reader.onerror = () => status(tr("Dosya okunamadı."));
+    reader.onload = () => {
+      try { open(readGearJob(reader.result)); status(tr("Dosya açıldı. Geri alabilirsiniz.")); }
+      catch (e) { status(e instanceof SyntaxError ? tr("Geçersiz .gearjob dosyası.") : e.message); }
+    };
+    reader.readAsText(file);
+  };
+  refresh();
+  window.addEventListener("storage", event => { if (event.key === key) refresh(); });
+}
+
 if (typeof document !== "undefined") {
+  if (window.AndroidGearFiles && window.AndroidGearFiles.setEnglish) window.AndroidGearFiles.setEnglish(english);
+  setupLanguage(document);
   setupNavigation(document);
   setupCalculator(document);
   setupMeasurement(document);
+  setupProjects(document);
+  if (!window.AndroidGearFiles && location.protocol !== "file:" && "serviceWorker" in navigator) {
+    const manifest = document.createElement("link");
+    manifest.rel = "manifest";
+    manifest.href = "manifest.webmanifest";
+    document.head.appendChild(manifest);
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      document.getElementById("project-status").textContent = tr("Çevrimdışı çalışma etkinleştirilemedi.");
+    });
+  }
 }
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
-    formatResult, diagramNote, renderDiagram, saveGearJob };
+    formatResult, diagramNote, renderDiagram, saveGearJob, readGearJob };
 }

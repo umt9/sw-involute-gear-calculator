@@ -35,6 +35,8 @@ public partial class MainWindow : Window
         ApplyLanguage();
         UpdateGearFields();
         OpenWorkshop(false);
+        Loaded += (_, _) => StartDrafts(System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DisliAtolyesi", "single-v1"));
     }
 
     private string T(string turkish, string english) => IsTurkish ? turkish : english;
@@ -49,21 +51,21 @@ public partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        Theme("WindowBrush", "#F4F1E9", "#101C1B");
-        Theme("PanelBrush", "#FFFCF5", "#182725");
-        Theme("DraftBrush", "#E8EFE8", "#14231F");
-        Theme("GridBrush", "#CAD9CE", "#263D36");
-        Theme("BorderBrush", "#CAD1C6", "#405A54");
-        Theme("HoverBrush", "#E8EFE8", "#213732");
-        Theme("MutedTextBrush", "#415854", "#B6CCC4");
-        Theme("TextBrush", "#172F2E", "#EDF4EE");
-        Theme("AccentBrush", "#185B55", "#A0DED0");
-        Theme("AccentInkBrush", "#FFFFFF", "#102A25");
-        Theme("WarningBrush", "#963B29", "#FFC0A6");
-        Theme("ProfileStrokeBrush", "#185B55", "#A0DED0");
-        Theme("ProfileFillBrush", "#ACD5C9", "#2C685E");
-        Theme("ProfileShadowBrush", "#B5C1B9", "#405A54");
-        Theme("RootCircleBrush", "#813E2E", "#FFC0A6");
+        Theme("WindowBrush", "#EEF1F4", "#202327");
+        Theme("PanelBrush", "#FFFFFF", "#292D32");
+        Theme("DraftBrush", "#F4F7FA", "#1B1F24");
+        Theme("GridBrush", "#DCE4EB", "#303841");
+        Theme("BorderBrush", "#CCD3DA", "#424951");
+        Theme("HoverBrush", "#F4F7FA", "#22272E");
+        Theme("MutedTextBrush", "#505D69", "#A6ADB5");
+        Theme("TextBrush", "#202327", "#F2F4F6");
+        Theme("AccentBrush", "#165985", "#A8DCFF");
+        Theme("AccentInkBrush", "#FFFFFF", "#152531");
+        Theme("WarningBrush", "#963B29", "#E8B86D");
+        Theme("ProfileStrokeBrush", "#165985", "#A8DCFF");
+        Theme("ProfileFillBrush", "#BCDCF3", "#354E63");
+        Theme("ProfileShadowBrush", "#B5C1B9", "#424951");
+        Theme("RootCircleBrush", "#813E2E", "#E8B86D");
         Theme("PitchCircleBrush", "#18473E", "#E5FCF4");
         Theme("BaseCircleBrush", "#375A81", "#B8D8FF");
         Theme("TipCircleBrush", "#66520B", "#FBE38B");
@@ -197,6 +199,13 @@ public partial class MainWindow : Window
         AutomationProperties.SetLabeledBy(cmbGearType, lblGearType);
         btnGenerate.Content = T("Hesapla ve çiz", "Calculate and draw");
         btnClear.Content = T("Temizle", "Clear");
+        UndoDraft.Content = T("Geri al", "Undo");
+        RedoDraft.Content = T("Yinele", "Redo");
+        ProjectShelf.Header = T("Projelerim", "My projects");
+        ProjectLabel.Text = T("Proje adı", "Project name");
+        SaveSnapshot.Content = T("Yeni kayıt", "Save new");
+        OpenSnapshot.Content = T("Aç", "Open");
+        RemoveSnapshot.Content = T("Sil", "Delete");
         lblProfileTitle.Text = T("Dişli profili", "Gear profile");
         lblPreview.Text = T("Profili çizmek için değerleri girip hesaplayın.", "Enter values and calculate to draw the gear.");
         chkCircles.Content = T("Referans daireleri", "Reference circles");
@@ -208,7 +217,7 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(btnZoomIn, T("Yakınlaştır", "Zoom in"));
         AutomationProperties.SetName(btnZoomOut, T("Uzaklaştır", "Zoom out"));
         lblResultsTitle.Text = T("Ölçüler", "Dimensions");
-        lblEquations.Text = T("SolidWorks evolventi", "SolidWorks involute");
+        lblEquations.Text = T("Gelişmiş · SOLIDWORKS", "Advanced · SOLIDWORKS");
         btnCopyX.Content = T("X kopyala", "Copy X");
         btnCopyY.Content = T("Y kopyala", "Copy Y");
         btnCopyAll.Content = T("Tümünü kopyala", "Copy all");
