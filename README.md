@@ -11,7 +11,7 @@ Dişli geometrisini hesaplamak ve SOLIDWORKS için evolvent denklemleri hazırla
 | Platform | İçerik | Bağlantı |
 | --- | --- | --- |
 | Android 8+ (v3.3.0) | Çevrimdışı dişli çifti hesabı, açık/koyu tema ve CSV kaydetme. Güncel Android System WebView gerekir. | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.3.0/Disli-Atolyesi-Android.apk) |
-| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.4.0/Disli-Atolyesi-Windows-x64.exe) |
+| Windows x64 | Tek dosyalı masaüstü uygulaması, SOLIDWORKS denklemleri, açık/koyu tema | [Windows EXE](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.4.1/Disli-Atolyesi-Windows-x64.exe) |
 | Tarayıcı | Kurulum gerektirmeyen mobil ve masaüstü hesaplayıcı | [Canlı hesaplayıcı](https://umt9.github.io/sw-involute-gear-calculator/) |
 
 ## Düz dişli çiftini deneyin
@@ -25,6 +25,10 @@ Dış düz çiftlerde profil kaydırması dengelidir (x₂ = −x₁). Merkez me
 ## Windows ve SOLIDWORKS
 
 C# / WPF masaüstü uygulamasında düz, helisel, iç ve konik dişli seçenekleri, Türkçe ve İngilizce arayüz, geometrik önizleme ve SOLIDWORKS denklem çıktısı bulunur. Yayımlanan 3.1.1 sürümünün konik dişli hesabı 45° koni açısı varsayar.
+
+### 3.4.1 · Kayıt kurtarma ve çizim performansı
+
+Windows ve web kitaplıklarında bir kayıt hasarlıysa okunabilen projeleri salt okunur açabilirsiniz. Ölçüm adaylarında geri al ve yinele düzeltildi. İngilizce CSV ve ayar etiketleri güncellendi. Windows büyük dişli profillerini daha az bellekle oluşturur. Android APK bu sürüme dahil değildir.
 
 ### 3.4.0 · Graphite ve yerel projeler
 
