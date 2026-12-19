@@ -9,6 +9,12 @@ const translations = {
   "Ölçüden Tanı": "Identify gear",
   "Projelerim": "My projects",
   "Proje adı": "Project name",
+  "Proje ara": "Search projects",
+  "Kopyala": "Duplicate",
+  "Proje bulunamadı.": "No matching projects.",
+  "Henüz kayıt yok.": "No saved projects.",
+  "Kopya oluşturuldu.": "Project duplicated.",
+  "Bu kayıt .gearjob olarak dışa aktarılamıyor.": "This project cannot be exported as a .gearjob.",
   "Yeni kayıt": "Save new",
   "Bu cihazdaki projeler": "Projects on this device",
   "Aç": "Open",
@@ -767,6 +773,35 @@ function readGearJob(text) {
   return { tool: pair ? "pair" : "measure", values, selected };
 }
 
+// Keep display titles untouched. Search also works on keyboards without Turkish letters.
+function searchKey(value) {
+  return value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i").toLowerCase();
+}
+
+function duplicateTitle(title, names) {
+  const label = english ? "Copy" : "Kopya";
+  for (let n = 1; ; n++) {
+    const suffix = " · " + label + (n === 1 ? "" : " " + n);
+    const prefix = title.slice(0, 60 - suffix.length).replace(/[\uD800-\uDBFF]$/, "").trimEnd();
+    if (!names.has(prefix + suffix)) return prefix + suffix;
+  }
+}
+
+// Export the selected record, never the form currently being edited.
+function savedJob({ tool, values, selected }) {
+  if (tool === "pair") {
+    const [m, angle, a, b, shift, gap] = values;
+    const x = shift.trim().replace("−", "-");
+    return createGearJob({ module: parseDecimal(m), teeth1: parseTeeth(a, 2000), teeth2: parseTeeth(b, 2000),
+      angle: parseDecimal(angle), shift: x.startsWith("-") ? -parseDecimal(x.slice(1)) : parseDecimal(x),
+      backlash: parseDecimal(gap) });
+  }
+  const [d, t, a, angle] = values;
+  const diameter = parseDecimal(d), tolerance = parseDecimal(t), teeth1 = parseTeeth(a, 2000);
+  const choice = measureGear(teeth1, diameter, tolerance)[selected];
+  return choice ? createGearJob({ module: choice.module, teeth1, diameter, tolerance, angle: parseDecimal(angle) }) : null;
+}
+
 function setupProjects(doc) {
   const get = id => doc.getElementById(id);
   const prefix = "disli.v1.";
@@ -886,17 +921,62 @@ function setupProjects(doc) {
       }
     });
   }
-  function refresh() {
-    try {
-      const selected = list.value;
-      list.length = 0;
-      get("save-project").disabled = false;
-      for (const item of library(true)) list.add(new Option(item.name, item.name));
-      if (Array.from(list.options).some(o => o.value === selected)) list.value = selected;
-    } catch { status(tr("Kitaplık okunamadı. Yerel depolamayı kontrol edin.")); }
-    get("open-project").disabled = !list.length;
-    get("remove-project").disabled = !list.length || get("save-project").disabled;
+  const search = get("project-search");
+  let shown = [];
+  function selectionChanged() {
+    const item = shown[list.selectedIndex];
+    const locked = !item || get("save-project").disabled;
+    get("open-project").disabled = !item;
+    get("copy-project").disabled = get("remove-project").disabled = locked;
+    const job = item && savedJob(item.state);
+    get("export-project").disabled = !job;
+    list.disabled = !item;
+    const info = get("project-info");
+    if (!item) {
+      info.textContent = tr(search.value.trim() ? "Proje bulunamadı." : "Henüz kayıt yok.");
+      return;
+    }
+    const { tool, values: v } = item.state;
+    const summary = tool === "pair" ? tr("Dişli Çifti") + " · m " + v[0] + " · " + v[2] + "/" + v[3]
+      : tr("Ölçüden Tanı") + " · Ø " + v[0] + " mm · z " + v[2];
+    info.textContent = summary + (job ? "" : " · " + tr("Bu kayıt .gearjob olarak dışa aktarılamıyor."));
   }
+  function refresh(preferred = list.value) {
+    list.length = 0;
+    shown = [];
+    get("save-project").disabled = false;
+    try {
+      const query = searchKey(search.value);
+      shown = library(true).filter(item => searchKey(item.name).includes(query));
+      for (const item of shown) list.add(new Option(item.name, item.name));
+      if (shown.some(item => item.name === preferred)) list.value = preferred;
+    } catch {
+      get("save-project").disabled = true;
+      status(tr("Kitaplık okunamadı. Yerel depolamayı kontrol edin."));
+    }
+    selectionChanged();
+  }
+  search.oninput = () => refresh();
+  list.onchange = selectionChanged;
+  get("copy-project").onclick = () => {
+    try {
+      const items = library();
+      const source = items.find(i => i.name === list.value);
+      if (!source) return refresh();
+      const title = duplicateTitle(source.name, new Set(items.map(i => i.name)));
+      items.unshift({ name: title, state: source.state });
+      localStorage.setItem(key, JSON.stringify(items));
+      search.value = "";
+      refresh(title);
+      status(tr("Kopya oluşturuldu."));
+    } catch { status(tr("Kaydedilemedi. Depolamayı kontrol edin.")); }
+  };
+  get("export-project").onclick = () => {
+    const item = shown[list.selectedIndex];
+    if (!item) return;
+    const job = savedJob(item.state);
+    if (job) saveGearJob(doc, job);
+  };
   function open(state) {
     validate(state);
     location.hash = state.tool;
@@ -916,8 +996,8 @@ function setupProjects(doc) {
       if (items.some(item => item.name === title)) return status(tr("Bu ad kullanılıyor. Farklı bir ad seçin."));
       items.unshift({ name: title, state: validate(state) });
       localStorage.setItem(key, JSON.stringify(items));
-      refresh();
-      list.value = title;
+      search.value = "";
+      refresh(title);
       name.value = "";
       status(tr("Proje bu cihazda kaydedildi."));
     } catch { status(tr("Kaydedilemedi. Depolamayı kontrol edin.")); }
@@ -971,5 +1051,5 @@ if (typeof document !== "undefined") {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
-    formatResult, diagramNote, renderDiagram, saveGearJob, readGearJob };
+    formatResult, diagramNote, renderDiagram, saveGearJob, readGearJob, searchKey, duplicateTitle, savedJob };
 }

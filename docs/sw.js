@@ -2,7 +2,7 @@
 
 // Keep one coherent build until all tabs running the previous build close.
 const prefix = "disli:" + self.registration.scope + ":";
-const version = prefix + "3.4.1";
+const version = prefix + "3.5.0-local";
 const files = ["index.html", "app.js", "theme.js", "style.css", "manifest.webmanifest",
   "gear-192.png", "gear-512.png"].map(path => new URL(path, self.registration.scope).href);
 

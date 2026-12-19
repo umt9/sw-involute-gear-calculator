@@ -205,6 +205,10 @@ public partial class MainWindow : Window
         ProjectLabel.Text = T("Proje adı", "Project name");
         SaveSnapshot.Content = T("Yeni kayıt", "Save new");
         OpenSnapshot.Content = T("Aç", "Open");
+        SearchLabel.Text = T("Proje ara", "Search projects");
+        CopySnapshot.Content = T("Kopyala", "Duplicate");
+        ExportSnapshot.Content = T(".gearjob kaydet", "Export .gearjob");
+        UpdateProjectActions();
         RemoveSnapshot.Content = T("Sil", "Delete");
         lblProfileTitle.Text = T("Dişli profili", "Gear profile");
         lblPreview.Text = T("Profili çizmek için değerleri girip hesaplayın.", "Enter values and calculate to draw the gear.");

@@ -183,13 +183,28 @@ internal static class Program
         Require(third.WorkshopPane.ShelfSelection == pair, "Pair not restored to A.");
         Click(third.WorkshopPane.ShelfB);
         Require(third.WorkshopPane.JobBName.Text == "Pair", "Pair not restored to B.");
+        Click(third.WorkshopPane.ManageProjects);
+        Require(third.ProjectShelf.IsExpanded && third.Projects.SelectedItem == third.WorkshopPane.ShelfList.SelectedItem,
+            "Manage projects lost the Workshop selection.");
+        third.ProjectSearch.Text = "NO MATCH";
+        Require(!third.CopySnapshot.IsEnabled && !third.ExportSnapshot.IsEnabled && !third.OpenSnapshot.IsEnabled, "Empty search actions.");
+        third.ProjectSearch.Text = "paır";
+        Require(third.Projects.Items.Count == 1 && third.ExportSnapshot.IsEnabled, "Turkish search or job export unavailable.");
+        var beforeCopy = third.txtTeeth.Text;
+        Click(third.CopySnapshot);
+        Require(third.Projects.Items.Count == 3 && third.txtTeeth.Text == beforeCopy &&
+            third.ProjectSearch.Text == "" && third.ExportSnapshot.IsEnabled, "Copy replaced active input.");
+        Click(third.OpenSnapshot);
+        Require(third.WorkshopPane.ShelfSelection == pair, "Copied pair changed.");
+        third.ProjectSearch.Text = "Test";
+        Require(!third.ExportSnapshot.IsEnabled && third.CopySnapshot.IsEnabled, "Draft should be copyable but not exportable.");
         third.Close();
         string saved = System.IO.Path.Combine(folderPath, "projects.json");
         var damaged = "[null," + System.IO.File.ReadAllText(saved)[1..];
         System.IO.File.WriteAllText(saved, damaged);
         var recovered = new MainWindow();
         recovered.StartDrafts(folderPath);
-        Require(recovered.Projects.Items.Count == 2 && !recovered.SaveSnapshot.IsEnabled &&
+        Require(recovered.Projects.Items.Count == 3 && !recovered.CopySnapshot.IsEnabled && !recovered.SaveSnapshot.IsEnabled &&
             !recovered.RemoveSnapshot.IsEnabled && !recovered.WorkshopPane.ShelfSave.IsEnabled, "Recovery must protect the original library.");
         Click(recovered.OpenSnapshot);
         Require(recovered.WorkshopPane.ShelfSelection == pair, "Valid project inaccessible after damage.");

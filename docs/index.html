@@ -41,9 +41,15 @@
         <div class="library">
           <label>Proje adı<input id="project-name" maxlength="60" placeholder="Örn. Redüktör"></label>
           <button id="save-project">Yeni kayıt</button>
-          <label>Bu cihazdaki projeler<select id="project-list"></select></label>
-          <button id="open-project">Aç</button>
-          <button id="remove-project">Sil</button>
+          <label class="project-search">Proje ara<input type="search" id="project-search" maxlength="60" autocomplete="off"></label>
+          <label class="project-list">Bu cihazdaki projeler<select id="project-list"></select></label>
+          <div class="project-info" id="project-info" role="status"></div>
+          <div class="project-actions">
+            <button id="open-project">Aç</button>
+            <button id="copy-project">Kopyala</button>
+            <button id="export-project">.gearjob indir</button>
+            <button id="remove-project">Sil</button>
+          </div>
           <label>Dosyadan aç (.gearjob)<input id="import-job" type="file" accept=".gearjob,application/json,application/octet-stream"></label>
         </div>
       </details>

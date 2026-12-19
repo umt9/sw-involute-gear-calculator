@@ -66,6 +66,16 @@ public partial class MainWindow
         WorkshopPane.ShelfSave.Click += (_, _) => SaveWorkshop();
         WorkshopPane.ShelfA.Click += (_, _) => OpenWorkshopItem(true);
         WorkshopPane.ShelfB.Click += (_, _) => OpenWorkshopItem(false);
+        WorkshopPane.ManageProjects.Click += (_, _) => {
+            var selected = WorkshopPane.ShelfList.SelectedItem;
+            OpenWorkshop(false);
+            ProjectShelf.IsExpanded = true;
+            ProjectSearch.Clear();
+            if (selected != null) Projects.SelectedItem = selected;
+            ProjectSearch.Focus();
+        };
+        ProjectSearch.TextChanged += (_, _) => FilterProjects();
+        Projects.SelectionChanged += (_, _) => UpdateProjectActions();
         WithStorage(() => ShowShelf(ReadShelf(recover: true)));
         saveTimer.Tick += (_, _) => FlushDraft();
         Closed += (_, _) => FlushDraft();
@@ -172,13 +182,76 @@ public partial class MainWindow
 
     private void ShowShelf(List<Snapshot> items)
     {
+        Projects.SelectedIndex = -1;
         WorkshopPane.ShelfList.ItemsSource = items.Where(i => i.Job != null).ToList();
         WorkshopPane.ShelfList.SelectedIndex = 0;
-        Projects.ItemsSource = items;
-        Projects.SelectedIndex = items.Count > 0 ? 0 : -1;
-        OpenSnapshot.IsEnabled = items.Count > 0;
-        RemoveSnapshot.IsEnabled = items.Count > 0 && SaveSnapshot.IsEnabled;
+        shelf = items;
+        if (ProjectSearch.Text.Length == 0) FilterProjects();
+        else ProjectSearch.Clear();
         WorkshopPane.ShelfA.IsEnabled = WorkshopPane.ShelfB.IsEnabled = WorkshopPane.ShelfList.Items.Count > 0;
+    }
+
+    private List<Snapshot> shelf = [];
+
+    private static string SearchKey(string title) => new string(title.Trim()
+        .Normalize(System.Text.NormalizationForm.FormD)
+        .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) !=
+                    System.Globalization.UnicodeCategory.NonSpacingMark)
+        .ToArray()).Replace('ı', 'i');
+
+    private void FilterProjects()
+    {
+        string query = SearchKey(ProjectSearch.Text);
+        var matches = shelf.Where(i => SearchKey(i.Title).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        var previous = Projects.SelectedItem as Snapshot;
+        Projects.ItemsSource = matches;
+        Projects.SelectedIndex = previous != null && matches.Contains(previous) ? matches.IndexOf(previous)
+            : matches.Count == 0 ? -1 : 0;
+        UpdateProjectActions();
+    }
+
+    private void UpdateProjectActions()
+    {
+        var item = Projects.SelectedItem as Snapshot;
+        OpenSnapshot.IsEnabled = item != null;
+        CopySnapshot.IsEnabled = RemoveSnapshot.IsEnabled = item != null && SaveSnapshot.IsEnabled;
+        ExportSnapshot.IsEnabled = item?.Job != null;
+        SelectedInfo.Text = item?.Job switch
+        {
+            { Teeth2: int b } job => $"m {N(job.Module)} · {job.Teeth1}/{b}",
+            { MeasuredDiameter: double d } job => $"Ø {N(d)} mm · z {job.Teeth1}",
+            { } job => $"m {N(job.Module)} · z {job.Teeth1}",
+            _ when item != null => T("Taslak · Dışa aktarmak için hesaplayın.", "Draft · Calculate before exporting."),
+            _ when shelf.Count == 0 => T("Henüz kayıt yok.", "No saved projects."),
+            _ => T("Proje bulunamadı.", "No matching projects.")
+        };
+    }
+
+    private void CopySnapshot_Click(object sender, RoutedEventArgs e) => WithStorage(() => {
+        if (Projects.SelectedItem is not Snapshot selected) return;
+        var items = ReadShelf();
+        var names = items.Select(i => i.Title).ToHashSet(StringComparer.Ordinal);
+        string label = T("Kopya", "Copy");
+        string title;
+        int n = 1;
+        do
+        {
+            string suffix = " · " + label + (n == 1 ? "" : $" {n}");
+            int end = Math.Min(60 - suffix.Length, selected.Title.Length);
+            if (end > 0 && char.IsHighSurrogate(selected.Title[end - 1])) end--;
+            title = selected.Title[..end].TrimEnd() + suffix;
+            n++;
+        } while (names.Contains(title));
+        items.Insert(0, selected with { Title = title });
+        Write("projects", items);
+        ShowShelf(items);
+        DraftStatus.Text = T("Kopya oluşturuldu.", "Project duplicated.");
+    });
+
+    private void ExportSnapshot_Click(object sender, RoutedEventArgs e)
+    {
+        if (Projects.SelectedItem is Snapshot { Job: not null } item)
+            WorkshopPane.Save(item.Job, DraftStatus);
     }
 
     private void SaveSnapshot_Click(object sender, RoutedEventArgs e) => WithStorage(() => {
