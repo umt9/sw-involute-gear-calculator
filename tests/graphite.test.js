@@ -30,6 +30,13 @@ test("invalid or unsupported jobs cannot replace a working project", () => {
     { ProfileShift: 0.2 }, { Module: null }, { Backlash: -1, Version: 2 }
   ]) assert.throws(() => readGearJob(JSON.stringify({ ...job, ...change })));
   assert.throws(() => readGearJob("{"));
+  const raw = JSON.stringify(job);
+  for (const extra of ['"Teeth1":21', '"Unexpected":2', '"ProfileShift":1e-999', '"Backlash":-1e-999',
+      '"PinionRightHand":0', '"Teeth\\u0031":40']) {
+    assert.throws(() => readGearJob(raw.replace("{", "{" + extra + ",")));
+  }
+  assert.throws(() => readGearJob(raw.replace('"Teeth1":20', '"Teeth1":20.0000000000000001')));
+  assert.equal(readGearJob(raw.replace("{", '{"ProfileShift":0e-9,')).values[4], "0");
 });
 
 test("schematic flanks change with backlash and stay finite at both display limits", () => {

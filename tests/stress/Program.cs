@@ -32,13 +32,22 @@ Benchmark("Select 3..300", 15, () => {
     var rows = WorkshopEngine.Plan(WorkshopKind.ExternalSpur, 2, 0, 60, 2, .1, .02, 3, 300);
     Check(rows.Count == 30 && rows[0] is { Teeth1: 20, Teeth2: 40 }, "Bad ranking");
 });
+static void Traverse(IReadOnlyList<GearPoint> points)
+{
+    double total = 0;
+    foreach (var point in points) total += Math.Abs(point.X) + Math.Abs(point.Y);
+    Check(total > 0 && double.IsFinite(total), "Invalid sampled coordinates");
+}
+
 Benchmark("Outline z=2000 m=10000 angle=0.01", 5, () => {
     var data = GearEngine.Calculate(new GearInput(GearType.Spur, 10000, 2000, PressureAngle: .01));
     Check(data.SpurProfile!.Outline.Count > 2000, "Empty outline");
+    Traverse(data.SpurProfile.Outline);
 });
 Benchmark("Preview z=2000 m=10000 angle=0.01", 9, () => {
     var data = GearEngine.Calculate(new GearInput(GearType.Spur, 10000, 2000, PressureAngle: .01));
     Check(data.SpurProfile!.PreviewOutline.Count > 2000, "Empty preview");
+    Traverse(data.SpurProfile.PreviewOutline);
 });
 
 // Compare bounded ranking with exhaustive, stable sorting. Cover ties and exact tolerances.
@@ -71,6 +80,8 @@ Console.WriteLine($"{plans} rankings match exhaustive sorting.");
 
 // A polar sweep and a nonzero, consistently oriented area are prerequisites for later extrusion.
 int contours = 0;
+using var digest = System.Security.Cryptography.IncrementalHash.CreateHash(
+    System.Security.Cryptography.HashAlgorithmName.SHA256);
 long vertices = 0;
 foreach (double module in new[] { .000001, .001, 2, 5, 6, 10000 })
 foreach (int teeth in new[] { 3, 8, 12, 17, 18, 20, 36, 121, 241, 1999, 2000 })
@@ -106,12 +117,24 @@ foreach (double angle in new[] { .000001, 14.5, 20, 30, 44.999999 })
         Check(Math.Abs(sweep - Math.Tau) < 1e-8 && twiceArea > 0, "Invalid winding");
         Check(Math.Abs(2 * min / gear.RootDiameter - 1) < 1e-10 &&
               Math.Abs(2 * max / gear.OuterDiameter - 1) < 1e-10, "Tip/root radius drift");
+        int visited = 0;
+        var buffer = new GearPoint[1024];
+        foreach (var point in points)
+        {
+            Check(point == points[visited], "CAD export differs from indexed outline");
+            buffer[visited++ % buffer.Length] = point;
+            if (visited % buffer.Length == 0)
+                digest.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(buffer.AsSpan()));
+        }
+        Check(visited == points.Count, "Missing outline vertices");
+        digest.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(buffer.AsSpan(0, visited % buffer.Length)));
         vertices += points.Count;
     }
     contours++;
 }
 Console.WriteLine($"{contours} profile pairs checked for winding, edges and radii ({vertices} vertices).");
 
+Console.WriteLine("Coordinates: " + Convert.ToHexString(digest.GetHashAndReset()));
 if (args.Length == 0) return;
 
 long checks = 0;

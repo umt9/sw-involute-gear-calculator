@@ -66,7 +66,7 @@ public partial class MainWindow
         WorkshopPane.ShelfSave.Click += (_, _) => SaveWorkshop();
         WorkshopPane.ShelfA.Click += (_, _) => OpenWorkshopItem(true);
         WorkshopPane.ShelfB.Click += (_, _) => OpenWorkshopItem(false);
-        WithStorage(() => ShowShelf(ReadShelf()));
+        WithStorage(() => ShowShelf(ReadShelf(recover: true)));
         saveTimer.Tick += (_, _) => FlushDraft();
         Closed += (_, _) => FlushDraft();
         foreach (var box in DraftFields) box.TextChanged += (_, _) => QueueEdit();
@@ -142,17 +142,30 @@ public partial class MainWindow
     private void UndoDraft_Click(object sender, RoutedEventArgs e) => Travel(past, future);
     private void RedoDraft_Click(object sender, RoutedEventArgs e) => Travel(future, past);
 
-    private List<Snapshot> ReadShelf()
+    // Recovery is read-only. Never overwrite the original array with a partial list.
+    private List<Snapshot> ReadShelf(bool recover = false)
     {
         if (!File.Exists(LocalPath("projects"))) return [];
-        var items = JsonSerializer.Deserialize<List<Snapshot>>(File.ReadAllText(LocalPath("projects")))
-            ?? throw new InvalidDataException();
-        foreach (var item in items)
+        using var document = JsonDocument.Parse(File.ReadAllText(LocalPath("projects")));
+        if (document.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
+        var items = new List<Snapshot>();
+        foreach (var entry in document.RootElement.EnumerateArray())
         {
-            if (string.IsNullOrWhiteSpace(item?.Title)) throw new InvalidDataException();
-            if (item.State != null) Check(item.State);
-            if (item.Job == null ? item.State == null : !WorkshopEngine.IsValidJob(item.Job))
-                throw new InvalidDataException();
+            try
+            {
+                var item = entry.Deserialize<Snapshot>();
+                if (string.IsNullOrWhiteSpace(item?.Title)) throw new InvalidDataException();
+                if (item.State != null) Check(item.State);
+                if (item.Job == null ? item.State == null : !WorkshopEngine.IsValidJob(item.Job))
+                    throw new InvalidDataException();
+                items.Add(item);
+            }
+            catch (Exception error) when (recover && (error is JsonException or InvalidDataException))
+            {
+                DraftStatus.Text = WorkshopPane.ShelfStatus.Text =
+                    T("Bozuk kayıt var. Kitaplık salt okunur.", "Damaged project. Library is read-only.");
+                SaveSnapshot.IsEnabled = WorkshopPane.ShelfSave.IsEnabled = false;
+            }
         }
         return items;
     }
@@ -163,7 +176,9 @@ public partial class MainWindow
         WorkshopPane.ShelfList.SelectedIndex = 0;
         Projects.ItemsSource = items;
         Projects.SelectedIndex = items.Count > 0 ? 0 : -1;
-        OpenSnapshot.IsEnabled = RemoveSnapshot.IsEnabled = items.Count > 0;
+        OpenSnapshot.IsEnabled = items.Count > 0;
+        RemoveSnapshot.IsEnabled = items.Count > 0 && SaveSnapshot.IsEnabled;
+        WorkshopPane.ShelfA.IsEnabled = WorkshopPane.ShelfB.IsEnabled = WorkshopPane.ShelfList.Items.Count > 0;
     }
 
     private void SaveSnapshot_Click(object sender, RoutedEventArgs e) => WithStorage(() => {

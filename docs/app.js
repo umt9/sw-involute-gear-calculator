@@ -25,6 +25,9 @@ const translations = {
   "Profil kaydırma ve diş boşluğu": "Profile shift and backlash",
   "Merkez mesafesi sabit kalır. Çarkta ters kaydırma uygulanır. Toplam çevresel boşluk iki dişliye eşit dağıtılır.": "Center distance stays fixed. Opposite shift is applied to the gear. Backlash is split equally.",
   "Pinyon": "Pinion",
+  "Pinyon x₁": "Pinion x₁",
+  "Boşluk j": "Backlash j",
+  "Bozuk kayıt": "Corrupt project",
   "Boşluk": "Backlash",
   "Hesapla": "Calculate",
   "Örnekler": "Examples",
@@ -194,7 +197,7 @@ const metricModules = [
   0.75, 0.8, 0.9, 1, 1.125, 1.25, 1.375, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5,
   4, 4.5, 5, 5.5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 40, 45, 50,
 ];
-const csvNumber = new Intl.NumberFormat("tr-TR", {
+const csvNumber = new Intl.NumberFormat(locale, {
   useGrouping: false,
   maximumSignificantDigits: 12,
 });
@@ -463,24 +466,36 @@ function undercutAdvisory(result) {
   return `${gears} için diş dibi oyulması riski var. Gerçek kavrama oranı teorik değerden farklı olabilir.`;
 }
 
+const csvLabels = {
+  module: "Module (m)", teeth1: "Pinion teeth (z1)", teeth2: "Gear teeth (z2)",
+  angle: "Pressure angle (α)", ratio: "Gear ratio (z2/z1)", center: "Center distance (a)",
+  pitch: "Circular pitch (p)", toothThickness: "Tooth thickness (s)",
+  contactRatio: "Theoretical contact ratio (εα)",
+  d1: "Pinion pitch diameter (d1)", d2: "Gear pitch diameter (d2)",
+  da1: "Pinion tip diameter (da1)", da2: "Gear tip diameter (da2)",
+  df1: "Pinion root diameter (df1)", df2: "Gear root diameter (df2)",
+  db1: "Pinion base diameter (db1)", db2: "Gear base diameter (db2)"
+};
+
 function createCsv(results) {
+  const warning = english ? "Geometry warning" : "Geometri uyarısı";
   const lines = fields.map(([key, label, unit]) =>
-    [label, csvNumber.format(results[key]), unit].join(";"));
+    [english ? csvLabels[key] : label, csvNumber.format(results[key]), unit].join(";"));
   const advisory = undercutAdvisory(results);
   const { module, teeth1, teeth2, angle, shift = 0, backlash = 0 } = results;
   if (shift || backlash) {
-    lines.push("Pinyon profil kaydırma katsayısı;" + csvNumber.format(shift) + ";",
-      "Çark profil kaydırma katsayısı;" + csvNumber.format(-shift) + ";",
-      "Toplam çevresel boşluk;" + csvNumber.format(backlash) + ";mm",
-      "Çark diş kalınlığı;" + csvNumber.format(results.toothThickness2) + ";mm");
+    lines.push((english ? "Pinion profile shift;" : "Pinyon profil kaydırma katsayısı;") + csvNumber.format(shift) + ";",
+      (english ? "Gear profile shift;" : "Çark profil kaydırma katsayısı;") + csvNumber.format(-shift) + ";",
+      (english ? "Total circular backlash;" : "Toplam çevresel boşluk;") + csvNumber.format(backlash) + ";mm",
+      (english ? "Gear tooth thickness;" : "Çark diş kalınlığı;") + csvNumber.format(results.toothThickness2) + ";mm");
   }
   if (!hasSpurProfile(module, teeth1, angle, shift, backlash) || !hasSpurProfile(module, teeth2, angle, -shift, backlash)) {
-    lines.push("Geometri uyarısı;Diş yanakları çakışıyor. Ölçüler teoriktir. Diş sayısını veya basınç açısını değiştirin.;");
+    lines.push(english ? "Geometry warning;Flanks overlap. Dimensions are theoretical. Change tooth count or pressure angle.;" : "Geometri uyarısı;Diş yanakları çakışıyor. Ölçüler teoriktir. Diş sayısını veya basınç açısını değiştirin.;");
   }
   if (advisory) {
-    lines.push(`Geometri uyarısı;${advisory};`);
+    lines.push(`${warning};${advisory};`);
   }
-  return "\uFEFF" + ["Ölçü;Değer;Birim", ...lines].join("\r\n") + "\r\n";
+  return "\uFEFF" + [english ? "Dimension;Value;Unit" : "Ölçü;Değer;Birim", ...lines].join("\r\n") + "\r\n";
 }
 
 // Sample a single involute flank and mirror it for each tooth. The section
@@ -625,7 +640,11 @@ function setupCalculator(document) {
         (!hasSpurProfile(module, teeth1, angle, shift, backlash) || !hasSpurProfile(module, teeth2, angle, -shift, backlash))) {
       messages[4] = tr("Profil oluşmuyor. Kaydırmayı veya boşluğu azaltın, diş sayısını ve açıyı kontrol edin.");
     }
-    inputs.forEach((input, index) => input.setAttribute("aria-invalid", String(Boolean(messages[index]))));
+    inputs.forEach((input, index) => {
+      input.setAttribute("aria-invalid", String(Boolean(messages[index])));
+      input.parentElement.classList.toggle("invalid", Boolean(messages[index]));
+    });
+    for (const suffix of document.querySelectorAll(".ratio-base")) suffix.hidden = messages.some(Boolean);
     const message = messages.find(Boolean) || "";
     if (error.textContent !== message) {
       error.textContent = message;
@@ -709,6 +728,27 @@ function readGearJob(text) {
       job.ArrangementAngle != null || job.PinionRightHand ||
       [job.TargetDistance, job.TargetRatio, job.DistanceTolerance, job.RatioTolerance].some(x => x != null))
     throw new Error(tr("Bu proje türünü Windows uygulamasında açın."));
+  // JSON.parse drops duplicate keys and rounds some decimal tokens. A flat
+  // Windows job must not silently change a tooth count or lose a tiny gap.
+  const supported = new Set(["Version", "Kind", "Module", "Teeth1", "Teeth2", "PressureAngle",
+    "ArrangementAngle", "PinionRightHand", "MeasuredDiameter", "MeasurementTolerance",
+    "TargetDistance", "TargetRatio", "DistanceTolerance", "RatioTolerance", "SingleGear",
+    "ProfileShift", "Backlash"]);
+  const invalid = () => { throw new Error(tr("Kayıt sürümü veya ölçüler geçersiz.")); };
+  if (Object.keys(job).some(key => !supported.has(key)) ||
+      ("PinionRightHand" in job && job.PinionRightHand !== false)) invalid();
+  const seen = new Set();
+  // Syntax has already been validated. Read flat scalar tokens only.
+  const token = /("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*"|[^,}\s]+)/g;
+  let match;
+  while ((match = token.exec(text))) {
+    const key = JSON.parse(match[1]);
+    const raw = match[2];
+    if (seen.has(key)) invalid();
+    seen.add(key);
+    if (job[key] === 0 && /[1-9]/.test(raw.split(/[eE]/)[0])) invalid();
+    if (["Version", "Teeth1", "Teeth2"].includes(key) && job[key] != null && !/^\d+$/.test(raw)) invalid();
+  }
   const { Module: m, Teeth1: a, Teeth2: b, PressureAngle: angle,
     ProfileShift: shift = 0, Backlash: gap = 0, MeasuredDiameter: d, MeasurementTolerance: t } = job;
   const pair = b != null;
@@ -749,11 +789,19 @@ function setupProjects(doc) {
         state.values.length !== fieldsFor(state.tool).length ||
         !state.values.every(v => typeof v === "string" && v.length <= 512) ||
         !Number.isInteger(state.selected) || state.selected < -1 || state.selected > 7)
-      throw new Error("Bozuk kayıt");
+      throw new Error(tr("Bozuk kayıt"));
     return state;
   }
+  // Recalculating a measurement temporarily selects its first candidate.
+  // That intermediate selection must not become an undo/redo entry.
+  let restoring = false;
   function apply(state) {
     validate(state);
+    restoring = true;
+    try { restoreFields(state); }
+    finally { restoring = false; }
+  }
+  function restoreFields(state) {
     const { tool, values, selected } = state;
     fieldsFor(tool).forEach((field, i) => { field.value = values[i]; });
     forms[tool].dispatchEvent(new Event("input"));
@@ -765,7 +813,7 @@ function setupProjects(doc) {
         radio.dispatchEvent(new Event("change"));
       }
     }
-    if (tool === "pair" && (parseDecimal(values[5]) || Number(values[4].replace(",", "."))))
+    if (tool === "pair" && (parseDecimal(values[5]) !== 0 || parseDecimal(values[4]) !== 0))
       doc.querySelector(".adjustments").open = true;
   }
   function buttons() {
@@ -782,6 +830,7 @@ function setupProjects(doc) {
     buttons();
   }
   function record(tool) {
+    if (restoring) return;
     const h = histories[tool], next = capture(tool);
     if (JSON.stringify(next) === JSON.stringify(h.current)) return;
     h.past.push(h.current);
@@ -821,20 +870,32 @@ function setupProjects(doc) {
 
   const list = get("project-list"), name = get("project-name");
   const key = prefix + "library";
-  function library() {
+  function library(recover = false) {
     const items = JSON.parse(localStorage.getItem(key) || "[]");
-    if (!Array.isArray(items) || items.some(item => !item || typeof item.name !== "string" || !validate(item.state)))
-      throw new Error();
-    return items;
+    if (!Array.isArray(items)) throw new Error();
+    return items.filter(item => {
+      try {
+        if (!item || typeof item.name !== "string" || !item.name.trim()) throw new Error();
+        validate(item.state);
+        return true;
+      } catch (error) {
+        if (!recover) throw error;
+        get("save-project").disabled = true;
+        status(english ? "Damaged project. Library is read-only." : "Bozuk kayıt var. Kitaplık salt okunur.");
+        return false;
+      }
+    });
   }
   function refresh() {
     try {
       const selected = list.value;
       list.length = 0;
-      for (const item of library()) list.add(new Option(item.name, item.name));
+      get("save-project").disabled = false;
+      for (const item of library(true)) list.add(new Option(item.name, item.name));
       if (Array.from(list.options).some(o => o.value === selected)) list.value = selected;
     } catch { status(tr("Kitaplık okunamadı. Yerel depolamayı kontrol edin.")); }
-    get("open-project").disabled = get("remove-project").disabled = !list.length;
+    get("open-project").disabled = !list.length;
+    get("remove-project").disabled = !list.length || get("save-project").disabled;
   }
   function open(state) {
     validate(state);
@@ -862,7 +923,7 @@ function setupProjects(doc) {
     } catch { status(tr("Kaydedilemedi. Depolamayı kontrol edin.")); }
   };
   get("open-project").onclick = () => {
-    try { open(library().find(i => i.name === list.value).state); }
+    try { open(library(true).find(i => i.name === list.value).state); }
     catch { status(tr("Proje okunamadı.")); refresh(); }
   };
   get("remove-project").onclick = () => {

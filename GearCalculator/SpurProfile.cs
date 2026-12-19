@@ -78,17 +78,48 @@ public sealed class SpurProfile
         if (extendRoot) sector.Add(Polar(rootRadius, halfStart));
         AddArcInterior(sector, rootRadius, halfStart, toothStep - halfStart, tolerance);
 
-        var outline = new List<GearPoint>(teeth * sector.Count);
-        for (int i = 0; i < teeth; i++)
+        return new Samples(new RotatedOutline(sector.ToArray(), teeth, toothStep),
+            lower.AsReadOnly(), upper.AsReadOnly());
+    }
+
+    // All teeth share one sampled sector. Retain only the per-tooth rotations,
+    // so DXF can stream even the largest supported outlines.
+    private sealed class RotatedOutline : IReadOnlyList<GearPoint>
+    {
+        private readonly GearPoint[] sector;
+        private readonly (double Cos, double Sin)[] rotations;
+        public int Count { get; }
+
+        internal RotatedOutline(GearPoint[] sector, int teeth, double step)
         {
-            double angle = i * toothStep;
-            double cosine = Math.Cos(angle);
-            double sine = Math.Sin(angle);
-            foreach (GearPoint point in sector)
-                outline.Add(new GearPoint(point.X * cosine - point.Y * sine, point.X * sine + point.Y * cosine));
+            this.sector = sector;
+            Count = checked(teeth * sector.Length);
+            rotations = new (double, double)[teeth];
+            for (int i = 0; i < teeth; i++)
+                rotations[i] = (Math.Cos(i * step), Math.Sin(i * step));
         }
 
-        return new Samples(outline.AsReadOnly(), lower.AsReadOnly(), upper.AsReadOnly());
+        private static GearPoint Rotate(GearPoint p, (double Cos, double Sin) r) =>
+            new(p.X * r.Cos - p.Y * r.Sin, p.X * r.Sin + p.Y * r.Cos);
+
+        public GearPoint this[int index]
+        {
+            get
+            {
+                if ((uint)index >= (uint)Count) throw new ArgumentOutOfRangeException(nameof(index));
+                int tooth = Math.DivRem(index, sector.Length, out int offset);
+                return Rotate(sector[offset], rotations[tooth]);
+            }
+        }
+
+        public IEnumerator<GearPoint> GetEnumerator()
+        {
+            foreach (var rotation in rotations)
+                foreach (var p in sector)
+                    yield return Rotate(p, rotation);
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private static double InvoluteParameter(double radius, double baseRadius)

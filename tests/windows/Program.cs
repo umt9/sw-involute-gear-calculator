@@ -184,6 +184,18 @@ internal static class Program
         Click(third.WorkshopPane.ShelfB);
         Require(third.WorkshopPane.JobBName.Text == "Pair", "Pair not restored to B.");
         third.Close();
+        string saved = System.IO.Path.Combine(folderPath, "projects.json");
+        var damaged = "[null," + System.IO.File.ReadAllText(saved)[1..];
+        System.IO.File.WriteAllText(saved, damaged);
+        var recovered = new MainWindow();
+        recovered.StartDrafts(folderPath);
+        Require(recovered.Projects.Items.Count == 2 && !recovered.SaveSnapshot.IsEnabled &&
+            !recovered.RemoveSnapshot.IsEnabled && !recovered.WorkshopPane.ShelfSave.IsEnabled, "Recovery must protect the original library.");
+        Click(recovered.OpenSnapshot);
+        Require(recovered.WorkshopPane.ShelfSelection == pair, "Valid project inaccessible after damage.");
+        recovered.Close();
+        Require(System.IO.File.ReadAllText(saved) == damaged, "Recovery overwrote projects.");
+        Console.WriteLine("Read-only recovery preserved valid projects and the original file.");
         Console.WriteLine("Windows shelf, undo/redo and crash draft persistence passed.");
         app.Shutdown();
         Console.WriteLine("WPF input, DXF, comparison and stale result checks passed.");

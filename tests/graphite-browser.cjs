@@ -141,6 +141,14 @@ const timeout = setTimeout(() => {
   await click('#module-candidates tr:nth-child(2) input');
   await click('#undo');
   assert.equal(await evaluate("document.querySelector('#module-candidates input').checked"),true);
+  await click("#redo");
+  assert.equal(await evaluate("document.querySelectorAll('#module-candidates input')[1].checked"),true);
+  await click('#module-candidates tr:nth-child(3) input');
+  await click('#undo');
+  assert.equal(await evaluate("document.querySelectorAll('#module-candidates input')[1].checked"),true);
+  assert.equal(await evaluate("document.querySelector('#redo').disabled"),false, "Undo must preserve the next candidate");
+  await click('#redo');
+  assert.equal(await evaluate("document.querySelectorAll('#module-candidates input')[2].checked"),true);
   await click('a[href="#pair"]');
   await sleep(100);
   await click('[data-preset="standard"]');
@@ -161,9 +169,39 @@ const timeout = setTimeout(() => {
   await sleep(600);
   await wait('document.documentElement.lang === "en" && document.querySelector("#drawing-title").textContent === "Preview"');
   await screenshot("english");
+  const csv = await evaluate("createCsv(calculateGearPair(2.5,20,40,20,0.1,0.02))");
+  assert.match(csv, /Dimension;Value;Unit/);
+  assert.match(csv, /Module \(m\);2\.5;mm/);
+  assert.match(csv, /Total circular backlash;0\.02;mm/);
+  assert.doesNotMatch(csv, /undefined|kaydırma|çapı/);
+  if (!await evaluate("document.querySelector('.adjustments').open")) await click(".adjustments summary");
+  assert.match(await evaluate("document.querySelector('.adjustments').innerText"), /Backlash j/);
+  for (const width of [320,390,768,1152,1440]) {
+    await device(width, 800);
+    for (const hash of ["measure", "pair"]) {
+      await click('a[href="#' + hash + '"]');
+      await wait('!document.getElementById("' + hash + '").hidden');
+      assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"), hash+" overflows at "+width);
+    }
+  }
+  console.log("PASS English CSV, adjustments and both pages at five widths");
   await field("#teeth-1","20.5");
   assert.match(await evaluate('document.querySelector("#form-error").textContent'), /whole pinion/);
+  assert.ok(await evaluate('document.querySelector(".ratio-base").hidden'));
   console.log("PASS English and validation");
+  const raw = await evaluate(`(() => {
+    const key = "disli.v1.library";
+    const bad = "[null," + localStorage.getItem(key).slice(1);
+    localStorage.setItem(key, bad);
+    return bad;
+  })()`);
+  await cmd("Page.reload");
+  await wait('document.querySelector("#save-project")?.disabled === true');
+  assert.equal(await value("project-list"),"Redüktör");
+  await click("#open-project");
+  assert.equal(await value("teeth-2"),"60");
+  assert.equal(await evaluate('localStorage.getItem("disli.v1.library")'),raw);
+  console.log("PASS read-only recovery and invalid ratio display");
 
 })().catch((error) => {
   console.error(error);

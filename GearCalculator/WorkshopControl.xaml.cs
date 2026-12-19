@@ -536,6 +536,8 @@ public partial class WorkshopControl : UserControl
         ShelfA.Content = L("A’ya aç", "Open A");
         ShelfB.Content = L("B’ye aç", "Open B");
         ShelfTitle.ToolTip = L("Proje adı", "Project name");
+        System.Windows.Automation.AutomationProperties.SetName(ShelfTitle, L("Proje adı", "Project name"));
+        System.Windows.Automation.AutomationProperties.SetName(ShelfList, L("Projeler", "Projects"));
         _refreshingLanguage = true;
         int previousKind = Math.Max(0, PlanKind.SelectedIndex);
         PlanKind.ItemsSource = Enum.GetValues<WorkshopKind>().Select(KindName).ToArray();
