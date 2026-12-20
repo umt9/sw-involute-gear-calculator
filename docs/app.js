@@ -4,6 +4,7 @@ const english = typeof document !== "undefined" && document.documentElement.lang
 const locale = english ? "en-US" : "tr-TR";
 const translations = {
   "Dişli Atölyesi": "Gear Workshop",
+  "Dişli Atölyesi v3.5.0": "Gear Workshop v3.5.0",
   "GitHub deposu": "GitHub repository",
   "Dişli Çifti": "Gear pair",
   "Ölçüden Tanı": "Identify gear",
@@ -89,6 +90,11 @@ const translations = {
   "Yerel taslak okunamadı.": "Could not read the local draft.",
   "Kitaplık okunamadı. Yerel depolamayı kontrol edin.": "Cannot read library. Check local storage.",
   "Taslak kaydedilemedi. Dosya olarak yedekleyin.": "Cannot save draft. Export a backup file.",
+  "Proje seçin.": "Select a project.",
+  "Kitaplık değişti. Projeyi yeniden seçin.": "Library changed. Select the project again.",
+  "Bozuk veya tanınmayan kayıt var. Kitaplık salt okunur.": "Damaged or unknown record. Library is read-only.",
+  "Özdeş kayıtlar var. Kitaplık salt okunur.": "Identical records. Library is read-only.",
+  "Bu tarayıcı güvenli yazmayı desteklemiyor. Kitaplık salt okunur.": "Safe writes are unavailable in this browser. Library is read-only.",
   "Proje adı girin.": "Enter a project name.",
   "Önce geçerli bir hesaplama yapın.": "Complete a valid calculation first.",
   "Bu ad kullanılıyor. Farklı bir ad seçin.": "Name already taken. Choose another.",
@@ -332,6 +338,16 @@ function setupNavigation(document) {
   window.addEventListener("hashchange", updatePage);
 }
 
+function measurementErrors(diameter, teeth, tolerance, angle) {
+  return [
+    diameter > 0 && diameter <= 1000000 && diameter / (teeth + 2) !== 0
+      ? "" : tr("Dış çap için 0’dan büyük ve en fazla 1000000 mm olan bir ölçü girin."),
+    Number.isInteger(teeth) ? "" : tr("Diş sayısı için sadece rakam kullanın (3–2000)."),
+    tolerance >= 0 && tolerance <= 1000000 ? "" : tr("Ölçüm toleransı 0 ile 1000000 mm arasında olmalıdır."),
+    angle > 0 && angle < 45 ? "" : tr("Basınç açısı 0° ile 45° arasında olmalıdır."),
+  ];
+}
+
 function setupMeasurement(document) {
   const form = document.querySelector("#measure-form");
   const inputs = ["measured-diameter", "measured-teeth", "measurement-tolerance", "measured-angle"]
@@ -357,13 +373,7 @@ function setupMeasurement(document) {
     clear();
     const [diameter, teeth, tolerance, angle] = inputs.map((input, index) =>
       index === 1 ? parseTeeth(input.value, 2000) : parseDecimal(input.value));
-    const messages = [
-      diameter > 0 && diameter <= 1000000 && diameter / (teeth + 2) !== 0
-        ? "" : tr("Dış çap için 0’dan büyük ve en fazla 1000000 mm olan bir ölçü girin."),
-      Number.isInteger(teeth) ? "" : tr("Diş sayısı için sadece rakam kullanın (3–2000)."),
-      tolerance >= 0 && tolerance <= 1000000 ? "" : tr("Ölçüm toleransı 0 ile 1000000 mm arasında olmalıdır."),
-      angle > 0 && angle < 45 ? "" : tr("Basınç açısı 0° ile 45° arasında olmalıdır."),
-    ];
+    const messages = measurementErrors(diameter, teeth, tolerance, angle);
     const invalid = messages.findIndex(Boolean);
     if (invalid !== -1) {
       error.textContent = messages[invalid];
@@ -588,6 +598,24 @@ function diagramNote(teeth1, teeth2) {
   return simplified.length ? `${simplified.join(" ve ")} için yalnızca çaplar gösteriliyor. ${maxDrawnTeeth} dişin üzerinde şema sadeleştirilir.` : "";
 }
 
+function pairErrors(module, teeth1, teeth2, angle, shift, backlash) {
+  const messages = [
+    Number.isFinite(module) && module >= 0.000001 && module <= 10000
+      ? "" : tr("Modül 0,000001 ile 10000 mm arasında olmalıdır."),
+    Number.isInteger(teeth1) ? "" : tr("Pinyon diş sayısı için sadece rakam kullanın (3–10000)."),
+    Number.isInteger(teeth2) ? "" : tr("Çark diş sayısı için sadece rakam kullanın (3–10000)."),
+    angle > 0 && angle < 90
+      ? "" : tr("Basınç açısı 0° ile 90° arasında olmalıdır."),
+    Math.abs(shift) <= 0.5 ? "" : tr("Pinyon kaydırma katsayısı −0,5 ile 0,5 arasında olmalıdır."),
+    backlash >= 0 && backlash < Math.PI * module ? "" : tr("Boşluk sıfır veya pozitif ve dairesel adımdan küçük olmalıdır."),
+  ];
+  if (!messages.some(Boolean) && (shift || backlash) &&
+      (!hasSpurProfile(module, teeth1, angle, shift, backlash) || !hasSpurProfile(module, teeth2, angle, -shift, backlash))) {
+    messages[4] = tr("Profil oluşmuyor. Kaydırmayı veya boşluğu azaltın, diş sayısını ve açıyı kontrol edin.");
+  }
+  return messages;
+}
+
 function setupCalculator(document) {
   const form = document.querySelector("#gear-form");
   const moduleInput = document.querySelector("#module");
@@ -625,27 +653,13 @@ function setupCalculator(document) {
   let pairJob;
 
   function update() {
-    const raw = shiftInput.value.trim().replace("−", "-");
     const values = [
       parseDecimal(moduleInput.value), parseTeeth(teeth1Input.value, 10000),
       parseTeeth(teeth2Input.value, 10000), parseDecimal(angleInput.value),
-      raw.startsWith("-") ? -parseDecimal(raw.slice(1)) : parseDecimal(raw), parseDecimal(gapInput.value),
+      parseShift(shiftInput.value), parseDecimal(gapInput.value),
     ];
     const [module, teeth1, teeth2, angle, shift, backlash] = values;
-    const messages = [
-      Number.isFinite(module) && module >= 0.000001 && module <= 10000
-        ? "" : tr("Modül 0,000001 ile 10000 mm arasında olmalıdır."),
-      Number.isInteger(teeth1) ? "" : tr("Pinyon diş sayısı için sadece rakam kullanın (3–10000)."),
-      Number.isInteger(teeth2) ? "" : tr("Çark diş sayısı için sadece rakam kullanın (3–10000)."),
-      angle > 0 && angle < 90
-        ? "" : tr("Basınç açısı 0° ile 90° arasında olmalıdır."),
-      Math.abs(shift) <= 0.5 ? "" : tr("Pinyon kaydırma katsayısı −0,5 ile 0,5 arasında olmalıdır."),
-      backlash >= 0 && backlash < Math.PI * module ? "" : tr("Boşluk sıfır veya pozitif ve dairesel adımdan küçük olmalıdır."),
-    ];
-    if (!messages.some(Boolean) && (shift || backlash) &&
-        (!hasSpurProfile(module, teeth1, angle, shift, backlash) || !hasSpurProfile(module, teeth2, angle, -shift, backlash))) {
-      messages[4] = tr("Profil oluşmuyor. Kaydırmayı veya boşluğu azaltın, diş sayısını ve açıyı kontrol edin.");
-    }
+    const messages = pairErrors(module, teeth1, teeth2, angle, shift, backlash);
     inputs.forEach((input, index) => {
       input.setAttribute("aria-invalid", String(Boolean(messages[index])));
       input.parentElement.classList.toggle("invalid", Boolean(messages[index]));
@@ -791,15 +805,37 @@ function duplicateTitle(title, names) {
 function savedJob({ tool, values, selected }) {
   if (tool === "pair") {
     const [m, angle, a, b, shift, gap] = values;
-    const x = shift.trim().replace("−", "-");
     return createGearJob({ module: parseDecimal(m), teeth1: parseTeeth(a, 2000), teeth2: parseTeeth(b, 2000),
-      angle: parseDecimal(angle), shift: x.startsWith("-") ? -parseDecimal(x.slice(1)) : parseDecimal(x),
+      angle: parseDecimal(angle), shift: parseShift(shift),
       backlash: parseDecimal(gap) });
   }
   const [d, t, a, angle] = values;
   const diameter = parseDecimal(d), tolerance = parseDecimal(t), teeth1 = parseTeeth(a, 2000);
   const choice = measureGear(teeth1, diameter, tolerance)[selected];
   return choice ? createGearJob({ module: choice.module, teeth1, diameter, tolerance, angle: parseDecimal(angle) }) : null;
+}
+
+// Count JSON keys including duplicates, ignoring colons inside string values.
+function fieldCount(raw) {
+  let count = 0;
+  for (const token of raw.matchAll(/"(?:\\.|[^"\\])*"(\s*:)?/g)) if (token[1]) count++;
+  return count;
+}
+
+function validProject({ tool, values, selected }) {
+  if (tool === "measure") {
+    const [d, t, z, angle] = values;
+    return selected >= 0 && !measurementErrors(parseDecimal(d), parseTeeth(z, 2000),
+      parseDecimal(t), parseDecimal(angle)).some(Boolean);
+  }
+  const [m, angle, a, b, x, gap] = values;
+  return selected === -1 && !pairErrors(parseDecimal(m), parseTeeth(a, 10000), parseTeeth(b, 10000),
+    parseDecimal(angle), parseShift(x), parseDecimal(gap)).some(Boolean);
+}
+
+function parseShift(value) {
+  const raw = value.trim().replace("−", "-");
+  return raw.startsWith("-") ? -parseDecimal(raw.slice(1)) : parseDecimal(raw);
 }
 
 function setupProjects(doc) {
@@ -820,7 +856,7 @@ function setupProjects(doc) {
   });
   const histories = {};
   function validate(state) {
-    if (!state || !["pair", "measure"].includes(state.tool) || !Array.isArray(state.values) ||
+    if (!state || Object.keys(state).length !== 3 || !["pair", "measure"].includes(state.tool) || !Array.isArray(state.values) ||
         state.values.length !== fieldsFor(state.tool).length ||
         !state.values.every(v => typeof v === "string" && v.length <= 512) ||
         !Number.isInteger(state.selected) || state.selected < -1 || state.selected > 7)
@@ -859,7 +895,11 @@ function setupProjects(doc) {
   function persist(tool) {
     const h = histories[tool];
     try {
-      localStorage.setItem(prefix + tool, JSON.stringify(validate(h.current)));
+      if (localStorage.getItem(prefix + tool) !== h.raw) throw new Error();
+      const next = JSON.stringify(validate(h.current));
+      localStorage.setItem(prefix + tool, next);
+      if (localStorage.getItem(prefix + tool) !== next) throw new Error();
+      h.raw = next;
       status(tr("Taslak bu cihazda"));
     } catch { status(tr("Taslak kaydedilemedi. Dosya olarak yedekleyin.")); }
     buttons();
@@ -875,16 +915,18 @@ function setupProjects(doc) {
     persist(tool);
   }
   for (const tool of Object.keys(forms)) {
+    let raw;
     try {
-      const raw = localStorage.getItem(prefix + tool);
-      if (raw) {
+      raw = localStorage.getItem(prefix + tool);
+      if (raw !== null) {
+        if (fieldCount(raw) !== 3) throw new Error();
         const draft = validate(JSON.parse(raw));
         if (draft.tool !== tool) throw new Error();
         apply(draft);
         status(tr("Taslak geri yüklendi"));
       }
-    } catch { status(tr("Yerel taslak okunamadı.")); }
-    histories[tool] = { past: [], future: [], current: capture(tool) };
+    } catch { raw = undefined; status(tr("Yerel taslak okunamadı.")); }
+    histories[tool] = { raw, past: [], future: [], current: capture(tool) };
     forms[tool].addEventListener("input", e => { if (e.target.id && e.target !== forms[tool]) record(tool); });
     forms[tool].addEventListener("submit", () => record(tool));
   }
@@ -903,77 +945,138 @@ function setupProjects(doc) {
   window.addEventListener("hashchange", buttons);
   buttons();
 
-  const list = get("project-list"), name = get("project-name");
+  const list = get("project-list"), name = get("project-name"), search = get("project-search");
   const key = prefix + "library";
-  function library(recover = false) {
-    const items = JSON.parse(localStorage.getItem(key) || "[]");
-    if (!Array.isArray(items)) throw new Error();
-    return items.filter(item => {
-      try {
-        if (!item || typeof item.name !== "string" || !item.name.trim()) throw new Error();
-        validate(item.state);
-        return true;
-      } catch (error) {
-        if (!recover) throw error;
-        get("save-project").disabled = true;
-        status(english ? "Damaged project. Library is read-only." : "Bozuk kayıt var. Kitaplık salt okunur.");
-        return false;
-      }
-    });
+  const stale = tr("Kitaplık değişti. Projeyi yeniden seçin.");
+  const damaged = tr("Bozuk veya tanınmayan kayıt var. Kitaplık salt okunur.");
+  const choose = tr("Proje seçin.");
+  // Bind each option to its own record from the exact bytes we read. Titles
+  // are display data, and old libraries may contain several identical titles.
+  let snapshot, records = [], options = new Map(), warning = "", writing = false;
+  const selected = () => options.get(list.selectedOptions[0]);
+  function summary({ tool, values: v, selected }) {
+    if (tool === "pair") {
+      const adjustments = parseShift(v[4]) || parseDecimal(v[5]) ? " · x " + v[4] + " · j " + v[5] : "";
+      return tr("Dişli Çifti") + " · m " + v[0] + " · " + v[2] + "/" + v[3] + " · " + v[1] + "°" + adjustments;
+    }
+    const choice = measureGear(parseTeeth(v[2], 2000), parseDecimal(v[0]), parseDecimal(v[1]))[selected];
+    return tr("Ölçüden Tanı") + " · Ø " + v[0] + " ± " + v[1] + " mm · z " + v[2] +
+      " · m " + formatMeasurement(choice.module) + " · " + v[3] + "°";
   }
-  const search = get("project-search");
-  let shown = [];
   function selectionChanged() {
-    const item = shown[list.selectedIndex];
-    const locked = !item || get("save-project").disabled;
+    const item = selected();
+    const locked = !!warning || writing;
+    get("save-project").disabled = locked;
     get("open-project").disabled = !item;
-    get("copy-project").disabled = get("remove-project").disabled = locked;
+    get("copy-project").disabled = get("remove-project").disabled = locked || !item;
     const job = item && savedJob(item.state);
     get("export-project").disabled = !job;
-    list.disabled = !item;
-    const info = get("project-info");
-    if (!item) {
-      info.textContent = tr(search.value.trim() ? "Proje bulunamadı." : "Henüz kayıt yok.");
-      return;
-    }
-    const { tool, values: v } = item.state;
-    const summary = tool === "pair" ? tr("Dişli Çifti") + " · m " + v[0] + " · " + v[2] + "/" + v[3]
-      : tr("Ölçüden Tanı") + " · Ø " + v[0] + " mm · z " + v[2];
-    info.textContent = summary + (job ? "" : " · " + tr("Bu kayıt .gearjob olarak dışa aktarılamıyor."));
+    list.disabled = !options.size || writing;
+    search.disabled = writing;
+    const empty = options.size ? choose : tr(search.value.trim() ? "Proje bulunamadı." : "Henüz kayıt yok.");
+    get("project-info").textContent = item
+      ? summary(item.state) + (job ? "" : " · " + tr("Bu kayıt .gearjob olarak dışa aktarılamıyor."))
+      : empty;
+    if (warning) get("project-info").textContent += " " + warning;
   }
-  function refresh(preferred = list.value) {
+  function filter(preferred = selected(), requireChoice = false) {
     list.length = 0;
-    shown = [];
-    get("save-project").disabled = false;
-    try {
-      const query = searchKey(search.value);
-      shown = library(true).filter(item => searchKey(item.name).includes(query));
-      for (const item of shown) list.add(new Option(item.name, item.name));
-      if (shown.some(item => item.name === preferred)) list.value = preferred;
-    } catch {
-      get("save-project").disabled = true;
-      status(tr("Kitaplık okunamadı. Yerel depolamayı kontrol edin."));
+    options.clear();
+    const query = searchKey(search.value);
+    const counts = new Map();
+    for (const item of records) counts.set(item.name, (counts.get(item.name) || 0) + 1);
+    for (const item of records) {
+      if (!searchKey(item.name).includes(query)) continue;
+      const title = counts.get(item.name) === 1 ? item.name : item.name + " · " + summary(item.state);
+      const option = new Option(title, item.name);
+      options.set(option, item);
+      list.add(option);
+      if (preferred === item) option.selected = true;
+    }
+    if (requireChoice && options.size) {
+      const prompt = new Option(choose, "");
+      prompt.disabled = true;
+      list.add(prompt, 0);
+      list.selectedIndex = 0;
     }
     selectionChanged();
   }
-  search.oninput = () => refresh();
-  list.onchange = selectionChanged;
-  get("copy-project").onclick = () => {
+  function refresh(requireChoice = false) {
+    records = [];
+    warning = "";
     try {
-      const items = library();
-      const source = items.find(i => i.name === list.value);
-      if (!source) return refresh();
-      const title = duplicateTitle(source.name, new Set(items.map(i => i.name)));
-      items.unshift({ name: title, state: source.state });
-      localStorage.setItem(key, JSON.stringify(items));
-      search.value = "";
-      refresh(title);
-      status(tr("Kopya oluşturuldu."));
-    } catch { status(tr("Kaydedilemedi. Depolamayı kontrol edin.")); }
+      snapshot = localStorage.getItem(key);
+      const items = JSON.parse(snapshot ?? "[]");
+      if (!Array.isArray(items)) throw new Error();
+      // JSON.parse silently discards repeated property names. Each v1 entry
+      // has two record fields and three state fields, including nested keys.
+      if (fieldCount(snapshot ?? "[]") !== items.length * 5) warning = damaged;
+      const identities = new Set();
+      for (const item of items) {
+        try {
+          if (!item || typeof item.name !== "string" || !item.name.trim() || item.name.length > 60 ||
+              Object.keys(item).length !== 2) throw new Error();
+          const { tool, values, selected } = validate(item.state);
+          if (!validProject(item.state)) throw new Error();
+          const identity = JSON.stringify([item.name, tool, values, selected]);
+          if (identities.has(identity)) warning = tr("Özdeş kayıtlar var. Kitaplık salt okunur.");
+          identities.add(identity);
+          records.push(item);
+        } catch { warning = damaged; }
+      }
+      if (!navigator.locks?.request && !warning)
+        warning = tr("Bu tarayıcı güvenli yazmayı desteklemiyor. Kitaplık salt okunur.");
+    } catch {
+      warning = tr("Kitaplık okunamadı. Yerel depolamayı kontrol edin.");
+    }
+    filter(null, requireChoice);
+    if (warning || requireChoice) status(warning || stale);
+  }
+  search.oninput = () => filter();
+  list.onchange = selectionChanged;
+  function current() {
+    try {
+      if (snapshot === localStorage.getItem(key)) return true;
+    } catch { /* refresh will display the storage error */ }
+    refresh(true);
+    return false;
+  }
+  // Recheck the same snapshot inside a cross-tab exclusive lock, including
+  // after a delete confirmation. Never retry a stale action on a new list.
+  async function write(items, success, source, deleting = false) {
+    if (warning || writing || !current()) return;
+    const expected = snapshot;
+    writing = true;
+    selectionChanged();
+    try {
+      await navigator.locks.request(key, () => {
+        if (snapshot !== expected || (source && source !== selected())) return status(stale);
+        if (!current()) return;
+        const next = JSON.stringify(items);
+        localStorage.setItem(key, next);
+        if (localStorage.getItem(key) !== next) return refresh(true);
+        if (!deleting) search.value = "";
+        refresh();
+        if (warning) return;
+        if (!source && name.value.trim() === items[0].name) name.value = "";
+        status(success);
+      });
+    } catch {
+      status(tr(deleting ? "Silinemedi." : "Kaydedilemedi. Depolamayı kontrol edin."));
+    } finally {
+      writing = false;
+      selectionChanged();
+    }
+  }
+  get("copy-project").onclick = () => {
+    const source = selected();
+    if (!source) return;
+    const title = duplicateTitle(source.name, new Set(records.map(i => i.name)));
+    return write([{ name: title, state: source.state }, ...records], tr("Kopya oluşturuldu."), source);
   };
   get("export-project").onclick = () => {
-    const item = shown[list.selectedIndex];
-    if (!item) return;
+    const item = selected();
+    if (!item || !current()) return;
     const job = savedJob(item.state);
     if (job) saveGearJob(doc, job);
   };
@@ -991,28 +1094,21 @@ function setupProjects(doc) {
     const state = capture(active());
     if (state.tool === "pair" ? get("download-csv").disabled : state.selected < 0)
       return status(tr("Önce geçerli bir hesaplama yapın."));
-    try {
-      const items = library();
-      if (items.some(item => item.name === title)) return status(tr("Bu ad kullanılıyor. Farklı bir ad seçin."));
-      items.unshift({ name: title, state: validate(state) });
-      localStorage.setItem(key, JSON.stringify(items));
-      search.value = "";
-      refresh(title);
-      name.value = "";
-      status(tr("Proje bu cihazda kaydedildi."));
-    } catch { status(tr("Kaydedilemedi. Depolamayı kontrol edin.")); }
+    if (records.some(item => item.name === title)) return status(tr("Bu ad kullanılıyor. Farklı bir ad seçin."));
+    try { validate(state); }
+    catch { return status(tr("Kaydedilemedi. Depolamayı kontrol edin.")); }
+    return write([{ name: title, state }, ...records], tr("Proje bu cihazda kaydedildi."));
   };
   get("open-project").onclick = () => {
-    try { open(library(true).find(i => i.name === list.value).state); }
-    catch { status(tr("Proje okunamadı.")); refresh(); }
+    const item = selected();
+    if (item && current()) open(item.state);
   };
   get("remove-project").onclick = () => {
-    if (!window.confirm(english ? "Delete local project " + list.value + "?" : "“" + list.value + "” adlı yerel proje silinsin mi?")) return;
-    try {
-      localStorage.setItem(key, JSON.stringify(library().filter(i => i.name !== list.value)));
-      refresh();
-      status(tr("Proje silindi."));
-    } catch { status(tr("Silinemedi.")); }
+    const item = selected();
+    if (!item || warning || !current()) return;
+    const label = item.name + " (" + summary(item.state) + ")";
+    if (!window.confirm(english ? "Delete local project " + label + "?" : "“" + label + "” adlı yerel proje silinsin mi?")) return;
+    return write(records.filter(row => row !== item), tr("Proje silindi."), item, true);
   };
   get("import-job").onchange = event => {
     const input = event.target, file = input.files[0];
@@ -1028,7 +1124,7 @@ function setupProjects(doc) {
     reader.readAsText(file);
   };
   refresh();
-  window.addEventListener("storage", event => { if (event.key === key) refresh(); });
+  window.addEventListener("storage", event => { if (event.key === key || event.key === null) current(); });
 }
 
 if (typeof document !== "undefined") {
@@ -1038,7 +1134,7 @@ if (typeof document !== "undefined") {
   setupCalculator(document);
   setupMeasurement(document);
   setupProjects(document);
-  if (!window.AndroidGearFiles && location.protocol !== "file:" && "serviceWorker" in navigator) {
+  if (document.currentScript?.src && !window.AndroidGearFiles && location.protocol !== "file:" && "serviceWorker" in navigator) {
     const manifest = document.createElement("link");
     manifest.rel = "manifest";
     manifest.href = "manifest.webmanifest";
