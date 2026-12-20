@@ -111,6 +111,10 @@ const timeout = setTimeout(() => {
     list.dispatchEvent(new Event("change"));
   })()`);
   await select(1);
+  await evaluate("window.AndroidGearFiles = {saveGearJob(v){window.capturedJob=JSON.parse(v)}}");
+  await click("#export-project");
+  assert.deepEqual(await evaluate("[capturedJob.Module,capturedJob.Teeth1,capturedJob.Teeth2]"),[2.5,20,60]);
+  await evaluate("delete window.AndroidGearFiles");
   assert.match(await evaluate('document.querySelector("#project-info").textContent'), /20\/60/);
   await click("#open-project");
   assert.deepEqual(await display(["center"]),["100"],"Opening second same-name item must match its summary");
@@ -124,6 +128,69 @@ const timeout = setTimeout(() => {
   await wait('document.getElementById("project-list").length===2');
   assert.deepEqual((await readLibrary()).slice(1),[first]);
   console.log("PASS same-name selection, open, copy and single delete");
+  await click('[data-preset="standard"]');
+  const other = await send("Target.createTarget", { url: "about:blank" });
+  const tab = await send("Target.attachToTarget", { targetId: other.targetId, flatten: true });
+  const remote = async expression => {
+    const r = await send("Runtime.evaluate", {expression, returnByValue:true, awaitPromise:true}, tab.sessionId);
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception.description);
+    return r.result.value;
+  };
+  await loadLibrary([first]);
+  await send("Page.navigate", {url:origin}, tab.sessionId);
+  await wait('document.querySelector("#project-list")?.length===1');
+  await remote(`new Promise(resolve => {
+    const ready = () => document.querySelector("#gear-diagram path") && document.readyState==="complete"
+        ? resolve(true) : setTimeout(ready, 50);
+    ready();
+  })`);
+  await remote(`window.confirm=()=>true; document.querySelector("#remove-project").onclick()`);
+  await remote(`document.querySelector('[data-preset="reduction"]').click();
+    document.querySelector("#project-name").value="Redüktör";
+    document.querySelector("#save-project").onclick()`);
+  await wait('document.querySelector("#project-list").value==="" && document.querySelector("#remove-project").disabled');
+  await evaluate('window.confirm=()=>true');
+  await click("#remove-project");
+  assert.deepEqual((await readLibrary()).map(x => x.state.values[3]), ["60"]);
+  assert.equal(await evaluate('document.querySelector("#open-project").disabled'),true);
+  await click('[data-preset="compact"]');
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("disli.v1.pair")).values[3]'),"60");
+  assert.match(await evaluate('document.querySelector("#project-status").textContent'),/kaydedilemedi/);
+  // Queue two writes under the same Web Lock and release them in a fixed order.
+  await remote(`new Promise(resolve => {
+    navigator.locks.request("disli.v1.library", () => new Promise(release => {
+      window.unlock = release;
+      resolve(true);
+    }));
+  })`);
+  await remote(`document.querySelector("#project-name").value="Yeni";
+    document.querySelector("#save-project").click()`);
+  await field("#project-name","Eski");
+  await click("#save-project");
+  await remote("window.unlock()");
+  await wait('!document.querySelector("#project-search").disabled');
+  assert.deepEqual((await readLibrary()).map(x=>x.name),["Yeni",first.name]);
+  await send("Target.closeTarget", {targetId:other.targetId});
+  console.log("PASS two tabs: replaced title, stale selection, changed draft and overlapping writes");
+
+  for (const bad of [null, {...first,extra:7}, {...first,state:{...first.state,extra:7}},
+      {...first,state:{...first.state,values:["2","20","20,5","40","0","0"]}}, first]) {
+    await loadLibrary([first,bad]);
+    assert.ok(await evaluate('["save","remove","copy"].every(id=>document.getElementById(id+"-project").disabled)'));
+    assert.deepEqual(await readLibrary(),[first,bad]);
+  }
+  await loadLibrary([first]);
+  await evaluate(`window.confirm=()=>true;
+    window.originalSet=Storage.prototype.setItem; Storage.prototype.setItem=()=>{throw new DOMException("Storage full","QuotaExceededError")}`);
+  await field("#project-name","Yeni");
+  for (const action of ["save","copy","remove"]) {
+    await click("#"+action+"-project");
+    await wait('!document.querySelector("#project-search").disabled');
+    assert.match(await evaluate('document.querySelector("#project-status").textContent'),/Kaydedilemedi|Silinemedi/);
+    assert.deepEqual(await readLibrary(),[first]);
+  }
+  console.log("PASS damaged, unknown, indistinguishable and write failure protection");
+  await evaluate("Storage.prototype.setItem=window.originalSet;true");
   await click('[data-preset="standard"]');
   await loadLibrary([]);
   await click("#projects summary");
@@ -140,32 +207,53 @@ const timeout = setTimeout(() => {
   await click('[data-zoom="25"]');
   assert.equal(await evaluate('document.querySelector("#gear-diagram").style.transform'),"scale(1.25)");
   await click('[data-zoom="0"]');
-  await field("#teeth-1","20.5");
+  await field("#teeth-1","20,5");
   assert.equal(await evaluate("document.querySelector('#download-csv').disabled"),true);
   await click("#undo"); assert.equal(await value("teeth-1"),"20");
-  await click("#redo"); assert.equal(await value("teeth-1"),"20.5");
+  await click("#redo"); assert.equal(await value("teeth-1"),"20,5");
   await click('[data-preset="reduction"]');
   await click("#projects summary");
   await field("#project-name","Redüktör");
   await click("#save-project");
+  await wait('!document.querySelector("#project-search").disabled');
   assert.equal(await value("project-list"),"Redüktör");
+  const [original] = await readLibrary();
   await click('[data-preset="standard"]');
   const priorDraft = await evaluate('localStorage.getItem("disli.v1.pair")');
   await field("#project-search","deneme");
   assert.ok(await evaluate('["open","copy","export","remove"].every(id => document.getElementById(id+"-project").disabled)'));
+  await evaluate('window.confirm=()=>true');
+  await click("#remove-project");
+  assert.deepEqual(await readLibrary(),[original]);
   await field("#project-search","REDUKTOR");
   assert.equal(await value("project-list"), "Redüktör");
   await click("#copy-project");
+  await wait('!document.querySelector("#project-search").disabled');
   assert.equal(await value("project-list"), "Redüktör · Kopya");
   assert.equal(await value("teeth-2"),"40");
-  await evaluate("window.AndroidGearFiles = {saveGearJob(v){window.capturedJob=JSON.parse(v)}}");
+  const downloadPath = fs.mkdtempSync(path.join(evidence, "export-"));
+  await send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath});
   await click("#export-project");
-  assert.deepEqual(await evaluate("[capturedJob.Module,capturedJob.Teeth1,capturedJob.Teeth2]"),[2.5,20,60]);
-  await evaluate("delete window.AndroidGearFiles");
+  const exported = path.join(downloadPath, "disli-atolyesi.gearjob");
+  for (let attempt=0; attempt<100 && !fs.existsSync(exported); attempt++) await sleep(50);
+  const data = JSON.parse(fs.readFileSync(exported, "utf8"));
+  assert.deepEqual([data.Module,data.Teeth1,data.Teeth2],[2.5,20,60]);
+  assert.deepEqual((await readLibrary())[1],original);
+  assert.deepEqual(await display(["center"]),["60"]);
   assert.equal(await evaluate('localStorage.getItem("disli.v1.pair")'),priorDraft);
   await screenshot("library");
   await device(390,850);
+  await evaluate('document.getElementById("projects").scrollIntoView()');
   await screenshot("library-mobile");
+  const {root} = await cmd("DOM.getDocument");
+  const {nodeId} = await cmd("DOM.querySelector",{nodeId:root.nodeId, selector:"#import-job"});
+  await cmd("DOM.setFileInputFiles",{nodeId,files:[exported]});
+  await wait('document.querySelector("[data-result=center]").textContent==="100"');
+  assert.deepEqual((await readLibrary())[1],original);
+  await click("#undo");
+  assert.deepEqual(await display(["center"]),["60"]);
+  await click("#projects summary");
+  console.log("PASS REDUKTOR, copy, real export, 60 mm draft, 100 mm reimport and unchanged original",exported);
   await device(1440,900);
   await click("#open-project");
   assert.equal(await value("teeth-2"),"60");
