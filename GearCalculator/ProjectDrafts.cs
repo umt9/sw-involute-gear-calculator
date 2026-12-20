@@ -17,6 +17,7 @@ public partial class MainWindow
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
     private byte[]? shelfBytes, draftBytes;
+    private DateTime shelfStamp;
     private bool draftBlocked, shelfBlocked;
 
     private byte[]? ReadBytes(string name)
@@ -206,6 +207,7 @@ public partial class MainWindow
         BlockShelf();
         ShowShelf([]);
         shelfBytes = ReadBytes("projects");
+        shelfStamp = File.GetLastWriteTimeUtc(LocalPath("projects"));
         var items = new List<Snapshot>();
         bool damaged = false;
         if (shelfBytes != null)
@@ -244,7 +246,8 @@ public partial class MainWindow
     // Check and replace under one cross-process lock. Keep the v3.4.1 JSON format.
     private bool StillCurrent()
     {
-        if (Same(shelfBytes, ReadBytes("projects"))) return true;
+        if (Same(shelfBytes, ReadBytes("projects")) &&
+            shelfStamp == File.GetLastWriteTimeUtc(LocalPath("projects"))) return true;
         ReloadShelf();
         Projects.SelectedIndex = WorkshopPane.ShelfList.SelectedIndex = -1;
         DraftStatus.Text = WorkshopPane.ShelfStatus.Text = shelfBlocked
@@ -260,6 +263,7 @@ public partial class MainWindow
         var items = new List<Snapshot>(shelf);
         if (!change(items)) return;
         shelfBytes = Write("projects", items);
+        shelfStamp = File.GetLastWriteTimeUtc(LocalPath("projects"));
         ShowShelf(items);
         saved();
     });
@@ -299,7 +303,8 @@ public partial class MainWindow
     {
         var item = Projects.SelectedItem as Snapshot;
         OpenSnapshot.IsEnabled = item != null;
-        CopySnapshot.IsEnabled = RemoveSnapshot.IsEnabled = item != null && SaveSnapshot.IsEnabled;
+        CopySnapshot.IsEnabled = item != null && SaveSnapshot.IsEnabled;
+        RemoveSnapshot.IsEnabled = CopySnapshot.IsEnabled && UniqueRow(item!);
         ExportSnapshot.IsEnabled = item?.Job != null;
         SelectedInfo.Text = item?.Job switch
         {
@@ -311,6 +316,10 @@ public partial class MainWindow
             _ => T("Proje bulunamadı.", "No matching projects.")
         };
     }
+
+    private bool UniqueRow(Snapshot item) => shelf.Count(i => i.Title == item.Title &&
+        i.Job == item.Job && i.State?.Type == item.State?.Type &&
+        (i.State == null || i.State.Values.SequenceEqual(item.State!.Values))) == 1;
 
     private void CopySnapshot_Click(object sender, RoutedEventArgs e) => ChangeShelf(items => {
         if (Projects.SelectedItem is not Snapshot selected || !items.Exists(i => ReferenceEquals(i, selected))) return false;
@@ -408,7 +417,7 @@ public partial class MainWindow
     }
 
     internal void RemoveSelected() => ChangeShelf(items => {
-        if (Projects.SelectedItem is not Snapshot item) return false;
+        if (Projects.SelectedItem is not Snapshot item || !UniqueRow(item)) return false;
         int index = items.FindIndex(i => ReferenceEquals(i, item));
         if (index < 0) return false;
         items.RemoveAt(index);

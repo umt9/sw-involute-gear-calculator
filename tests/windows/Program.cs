@@ -58,8 +58,85 @@ internal static class Program
         string changed = File.ReadAllText(path);
         Click(a.CopySnapshot);
         Require(File.ReadAllText(path) == changed, "A stale window wrote into a changed library.");
+        Require(a.Projects.SelectedIndex == -1 && !a.RemoveSnapshot.IsEnabled, "Stale selection still active.");
         a.Close();
         b.Close();
+
+        File.WriteAllText(path, both);
+        var w = Start();
+        w.WorkshopPane.ShowProject(pair, "Active", true);
+        w.ProjectSearch.Text = "REDUKTOR";
+        w.Projects.SelectedIndex = 1;
+        Click(w.CopySnapshot);
+        Require(w.SelectedJob == reduction && w.WorkshopPane.ShelfSelection == pair,
+            "Copy changed draft or copied the wrong project.");
+        string exported = Path.Combine(folder, "copy.gearjob");
+        WorkshopEngine.WriteJob(exported, w.SelectedJob!);
+        var read = WorkshopEngine.ReadJob(exported);
+        double Center(WorkshopJob j) => WorkshopEngine.Geometry(j.Kind, j.Module, j.Teeth1, j.Teeth2!.Value, 0).Distance;
+        Require(Center(read) == 100 && Center(w.WorkshopPane.ShelfSelection!) == 60, "Wrong centers.");
+        w.Projects.SelectedIndex = 2;
+        Require(w.SelectedJob == reduction, "Original altered by copy.");
+        w.RemoveSelected();
+        Require(w.Projects.Items.Count == 2, "Wrong number removed.");
+        w.Projects.SelectedIndex = 1;
+        Require(w.SelectedJob == pair, "Removed wrong sibling.");
+        string intact = File.ReadAllText(path);
+        w.ProjectSearch.Text = "no match";
+        w.RemoveSelected();
+        Require(!w.RemoveSnapshot.IsEnabled && File.ReadAllText(path) == intact, "Empty filter deleted project.");
+        w.ProjectSearch.Clear();
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Click(w.CopySnapshot);
+            Require(w.DraftStatus.Text.Contains("durduruldu") && w.Projects.Items.Count == 2,
+                "Failed replacement reported success.");
+        }
+        Require(File.ReadAllText(path) == intact, "Failed replacement damaged library.");
+        w.Close();
+        Console.WriteLine("PASS REDUKTOR duplicate selection, copy, 100/60 centers, exact delete, empty search and denied replace.");
+
+        File.WriteAllText(path, $"[{Row(pair)}]");
+        a = Start();
+        b = Start();
+        b.RemoveSelected();
+        b.WorkshopPane.ShowProject(reduction, "New", true);
+        b.WorkshopPane.ShelfTitle.Text = "Redüktör";
+        Click(b.WorkshopPane.ShelfSave);
+        Require(b.SelectedJob == reduction, "Same-title replacement failed.");
+        changed = File.ReadAllText(path);
+        a.RemoveSelected();
+        Require(File.ReadAllText(path) == changed && a.Projects.SelectedIndex == -1, "Stale delete lost replacement.");
+        b.txtTeeth.Text = "36";
+        b.FlushDraft();
+        a.txtTeeth.Text = "42";
+        a.FlushDraft();
+        a.Close();
+        b.Close();
+        w = Start();
+        Require(w.txtTeeth.Text == "36", "Concurrent autosave overwrote new draft.");
+        w.Close();
+        File.WriteAllText(path, $"[{Row(pair)},{Row(pair)}]");
+        w = Start();
+        Require(!w.RemoveSnapshot.IsEnabled, "Ambiguous delete enabled.");
+        w.Close();
+        foreach (var bad in new[] { "null", "{\"Title\":\"a\",\"Title\":\"b\"}",
+            Row(pair).Replace("\"Module\":2", "\"Module\":2,\"Future\":7"),
+            Row(pair).Replace("\"Module\":2", "\"Module\":3,\"Module\":2") })
+        {
+            var raw = $"[{bad},{Row(reduction)}]";
+            File.WriteAllText(path, raw);
+            w = Start();
+            Require(w.SelectedJob == reduction && !w.SaveSnapshot.IsEnabled && !w.CopySnapshot.IsEnabled &&
+                !w.RemoveSnapshot.IsEnabled && w.ExportSnapshot.IsEnabled, "Unsafe partial recovery.");
+            w.Close();
+            Require(File.ReadAllText(path) == raw, "Unknown data lost.");
+        }
+        File.WriteAllText(path, "[{");
+        w = Start();
+        Require(!w.SaveSnapshot.IsEnabled && !w.WorkshopPane.ShelfSave.IsEnabled, "Broken file writable.");
+        w.Close();
+        Console.WriteLine("PASS two windows, same-name replacement, stale copy/delete/draft, ambiguous rows and strict recovery.");
     }
 
     [STAThread]
