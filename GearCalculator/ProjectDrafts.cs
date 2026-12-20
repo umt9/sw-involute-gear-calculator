@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -8,8 +9,32 @@ namespace GearCalculator;
 
 public partial class MainWindow
 {
-    private sealed record Draft(int Type, string[] Values);
+    private sealed record Draft([property: JsonRequired] int Type, string[] Values);
     private sealed record Snapshot(string Title, Draft? State, WorkshopJob? Job = null);
+    private static readonly JsonSerializerOptions StorageOptions = new()
+    {
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
+    private byte[]? shelfBytes, draftBytes;
+    private bool draftBlocked, shelfBlocked;
+
+    private byte[]? ReadBytes(string name)
+    {
+        try { return File.ReadAllBytes(LocalPath(name)); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    private static bool Same(byte[]? a, byte[]? b) =>
+        a == null ? b == null : b != null && a.AsSpan().SequenceEqual(b);
+
+    private FileStream LockStorage()
+    {
+        Directory.CreateDirectory(draftFolder);
+        return new FileStream(System.IO.Path.Combine(draftFolder, "library.lock"),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
     private readonly List<Draft> past = new(), future = new();
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private Draft? current;
@@ -31,15 +56,20 @@ public partial class MainWindow
 
     private string LocalPath(string name) => System.IO.Path.Combine(draftFolder, name + ".json");
 
-    private void Write<T>(string name, T value)
+    private byte[] Write<T>(string name, T value)
     {
-        Directory.CreateDirectory(draftFolder);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(value);
         string path = LocalPath(name);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(value));
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
             File.Move(temp, path, true);
+            return bytes;
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
@@ -49,7 +79,8 @@ public partial class MainWindow
         try { action(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
-            DraftStatus.Text = T("Yerel kayıt okunamadı veya yazılamadı.", "Local storage could not be read or written.");
+            DraftStatus.Text = WorkshopPane.ShelfStatus.Text =
+                T("İşlem durduruldu. Dosya kullanımda, bozuk veya erişim yok.", "Action stopped. File busy, damaged or inaccessible.");
         }
     }
 
@@ -58,8 +89,11 @@ public partial class MainWindow
         if (current != null) return;
         draftFolder = folder;
         WithStorage(() => {
-            if (!File.Exists(LocalPath("draft"))) return;
-            Restore(JsonSerializer.Deserialize<Draft>(File.ReadAllText(LocalPath("draft")))!);
+            draftBlocked = true;
+            draftBytes = ReadBytes("draft");
+            if (draftBytes == null) { draftBlocked = false; return; }
+            Restore(JsonSerializer.Deserialize<Draft>(draftBytes, StorageOptions)!);
+            draftBlocked = false;
             DraftStatus.Text = T("Taslak geri yüklendi.", "Draft restored.");
         });
         current = Capture();
@@ -76,7 +110,7 @@ public partial class MainWindow
         };
         ProjectSearch.TextChanged += (_, _) => FilterProjects();
         Projects.SelectionChanged += (_, _) => UpdateProjectActions();
-        WithStorage(() => ShowShelf(ReadShelf(recover: true)));
+        WithStorage(ReloadShelf);
         saveTimer.Tick += (_, _) => FlushDraft();
         Closed += (_, _) => FlushDraft();
         foreach (var box in DraftFields) box.TextChanged += (_, _) => QueueEdit();
@@ -119,7 +153,14 @@ public partial class MainWindow
         saveTimer.Stop();
         WithStorage(() => {
             Check(current);
-            Write("draft", current);
+            using var guard = LockStorage();
+            if (draftBlocked || !Same(draftBytes, ReadBytes("draft")))
+            {
+                DraftStatus.Text = T("Taslak değişti veya okunamadı. Üzerine yazılmadı. Yeni adla kaydedin.",
+                    "Draft changed or unreadable. Not overwritten. Save as a new project.");
+                return;
+            }
+            draftBytes = Write("draft", current);
             DraftStatus.Text = T("Taslak bu cihazda", "Draft saved locally");
         });
     }
@@ -153,32 +194,75 @@ public partial class MainWindow
     private void RedoDraft_Click(object sender, RoutedEventArgs e) => Travel(future, past);
 
     // Recovery is read-only. Never overwrite the original array with a partial list.
-    private List<Snapshot> ReadShelf(bool recover = false)
+    private void BlockShelf()
     {
-        if (!File.Exists(LocalPath("projects"))) return [];
-        using var document = JsonDocument.Parse(File.ReadAllText(LocalPath("projects")));
-        if (document.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
+        shelfBlocked = true;
+        SaveSnapshot.IsEnabled = WorkshopPane.ShelfSave.IsEnabled = false;
+        UpdateProjectActions();
+    }
+
+    private void ReloadShelf()
+    {
+        BlockShelf();
+        ShowShelf([]);
+        shelfBytes = ReadBytes("projects");
         var items = new List<Snapshot>();
+        bool damaged = false;
+        if (shelfBytes != null)
+        {
+            using var document = JsonDocument.Parse(shelfBytes);
+            ReadEntries(document, items, ref damaged);
+        }
+        shelfBlocked = damaged;
+        SaveSnapshot.IsEnabled = WorkshopPane.ShelfSave.IsEnabled = !damaged;
+        ShowShelf(items);
+    }
+
+    private void ReadEntries(JsonDocument document, List<Snapshot> items, ref bool damaged)
+    {
+        if (document.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
         foreach (var entry in document.RootElement.EnumerateArray())
         {
             try
             {
-                var item = entry.Deserialize<Snapshot>();
+                var item = entry.Deserialize<Snapshot>(StorageOptions);
                 if (string.IsNullOrWhiteSpace(item?.Title)) throw new InvalidDataException();
                 if (item.State != null) Check(item.State);
                 if (item.Job == null ? item.State == null : !WorkshopEngine.IsValidJob(item.Job))
                     throw new InvalidDataException();
                 items.Add(item);
             }
-            catch (Exception error) when (recover && (error is JsonException or InvalidDataException))
+            catch (Exception error) when (error is JsonException or InvalidDataException)
             {
+                damaged = true;
                 DraftStatus.Text = WorkshopPane.ShelfStatus.Text =
                     T("Bozuk kayıt var. Kitaplık salt okunur.", "Damaged project. Library is read-only.");
-                SaveSnapshot.IsEnabled = WorkshopPane.ShelfSave.IsEnabled = false;
             }
         }
-        return items;
     }
+
+    // Check and replace under one cross-process lock. Keep the v3.4.1 JSON format.
+    private bool StillCurrent()
+    {
+        if (Same(shelfBytes, ReadBytes("projects"))) return true;
+        ReloadShelf();
+        Projects.SelectedIndex = WorkshopPane.ShelfList.SelectedIndex = -1;
+        DraftStatus.Text = WorkshopPane.ShelfStatus.Text = shelfBlocked
+            ? T("Açılan kitaplık salt okunur.", "Refreshed library is read-only.")
+            : T("Kitaplık değişti. İşlem durduruldu. Yeniden seçin.", "Library changed. Action stopped. Select again.");
+        return false;
+    }
+
+    private void ChangeShelf(Func<List<Snapshot>, bool> change, Action saved) => WithStorage(() => {
+        if (shelfBlocked) return;
+        using var guard = LockStorage();
+        if (!StillCurrent()) return;
+        var items = new List<Snapshot>(shelf);
+        if (!change(items)) return;
+        shelfBytes = Write("projects", items);
+        ShowShelf(items);
+        saved();
+    });
 
     private void ShowShelf(List<Snapshot> items)
     {
@@ -204,8 +288,9 @@ public partial class MainWindow
         string query = SearchKey(ProjectSearch.Text);
         var matches = shelf.Where(i => SearchKey(i.Title).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         var previous = Projects.SelectedItem as Snapshot;
+        int index = matches.FindIndex(i => ReferenceEquals(i, previous));
         Projects.ItemsSource = matches;
-        Projects.SelectedIndex = previous != null && matches.Contains(previous) ? matches.IndexOf(previous)
+        Projects.SelectedIndex = index >= 0 ? index
             : matches.Count == 0 ? -1 : 0;
         UpdateProjectActions();
     }
@@ -227,9 +312,8 @@ public partial class MainWindow
         };
     }
 
-    private void CopySnapshot_Click(object sender, RoutedEventArgs e) => WithStorage(() => {
-        if (Projects.SelectedItem is not Snapshot selected) return;
-        var items = ReadShelf();
+    private void CopySnapshot_Click(object sender, RoutedEventArgs e) => ChangeShelf(items => {
+        if (Projects.SelectedItem is not Snapshot selected || !items.Exists(i => ReferenceEquals(i, selected))) return false;
         var names = items.Select(i => i.Title).ToHashSet(StringComparer.Ordinal);
         string label = T("Kopya", "Copy");
         string title;
@@ -243,40 +327,34 @@ public partial class MainWindow
             n++;
         } while (names.Contains(title));
         items.Insert(0, selected with { Title = title });
-        Write("projects", items);
-        ShowShelf(items);
-        DraftStatus.Text = T("Kopya oluşturuldu.", "Project duplicated.");
+        return true;
+    }, () => DraftStatus.Text = T("Kopya oluşturuldu.", "Project duplicated."));
+
+    internal WorkshopJob? SelectedJob => (Projects.SelectedItem as Snapshot)?.Job;
+    private void ExportSnapshot_Click(object sender, RoutedEventArgs e) => WithStorage(() => {
+        if (SelectedJob is { } job && StillCurrent()) WorkshopPane.Save(job, DraftStatus);
     });
 
-    private void ExportSnapshot_Click(object sender, RoutedEventArgs e)
-    {
-        if (Projects.SelectedItem is Snapshot { Job: not null } item)
-            WorkshopPane.Save(item.Job, DraftStatus);
-    }
-
-    private void SaveSnapshot_Click(object sender, RoutedEventArgs e) => WithStorage(() => {
-        FlushDraft();
+    private void SaveSnapshot_Click(object sender, RoutedEventArgs e) => ChangeShelf(items => {
         string title = ProjectName.Text.Trim();
-        var items = ReadShelf();
         if (title == "" || items.Any(i => i.Title == title))
         {
             DraftStatus.Text = T("Benzersiz bir proje adı girin.", "Enter a unique project name.");
             ProjectName.Focus();
-            return;
+            return false;
         }
         var state = Capture();
         Check(state);
         var job = previewInput == null ? null : WorkshopEngine.FromSingleGear(previewInput);
         items.Insert(0, new Snapshot(title, state, job != null && WorkshopEngine.IsValidJob(job) ? job : null));
-        Write("projects", items);
-        ShowShelf(items);
+        return true;
+    }, () => {
         ProjectName.Clear();
         DraftStatus.Text = T("Proje kaydedildi.", "Project saved.");
     });
 
-    private void OpenSnapshot_Click(object sender, RoutedEventArgs e)
-    {
-        if (Projects.SelectedItem is not Snapshot item) return;
+    private void OpenSnapshot_Click(object sender, RoutedEventArgs e) => WithStorage(() => {
+        if (Projects.SelectedItem is not Snapshot item || !StillCurrent()) return;
         CommitEdit();
         if (item.State == null && item.Job != null)
         {
@@ -288,7 +366,7 @@ public partial class MainWindow
         QueueEdit();
         FlushDraft();
         ProjectShelf.IsExpanded = false;
-    }
+    });
 
     private void SaveWorkshop()
     {
@@ -296,8 +374,7 @@ public partial class MainWindow
         string name = pane.ShelfTitle.Text.Trim();
         var job = pane.ShelfSelection;
         pane.ShelfStatus.Text = T("Kaydedilemedi", "Save failed");
-        WithStorage(() => {
-            var items = ReadShelf();
+        ChangeShelf(items => {
             if (job == null || !WorkshopEngine.IsValidJob(job))
                 pane.ShelfStatus.Text = T("Sonuç seçin", "Select a result");
             else if (name == "" || name.Length > 60 || items.Any(i => i.Title == name))
@@ -305,18 +382,21 @@ public partial class MainWindow
             else
             {
                 items.Insert(0, new Snapshot(name, null, job));
-                Write("projects", items);
-                ShowShelf(items);
-                pane.ShelfTitle.Clear();
-                pane.ShelfStatus.Text = T("Kaydedildi", "Saved");
+                return true;
             }
+            return false;
+        }, () => {
+            pane.ShelfTitle.Clear();
+            pane.ShelfStatus.Text = T("Kaydedildi", "Saved");
         });
     }
 
     private void OpenWorkshopItem(bool baseline)
     {
-        if (WorkshopPane.ShelfList.SelectedItem is Snapshot { Job: not null } item)
-            WorkshopPane.ShowProject(item.Job, item.Title, baseline);
+        WithStorage(() => {
+            if (WorkshopPane.ShelfList.SelectedItem is Snapshot { Job: not null } item && StillCurrent())
+                WorkshopPane.ShowProject(item.Job, item.Title, baseline);
+        });
     }
 
     private void RemoveSnapshot_Click(object sender, RoutedEventArgs e)
@@ -324,12 +404,14 @@ public partial class MainWindow
         if (Projects.SelectedItem is not Snapshot item ||
             MessageBox.Show(this, T("Proje silinsin mi?", "Delete project?"), item.Title,
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        WithStorage(() => {
-            var items = ReadShelf();
-            items.RemoveAll(i => i.Title == item.Title && i.Job == item.Job && i.State?.Type == item.State?.Type &&
-                (i.State == null || i.State.Values.SequenceEqual(item.State!.Values)));
-            Write("projects", items);
-            ShowShelf(items);
-        });
+        if (ReferenceEquals(Projects.SelectedItem, item)) RemoveSelected();
     }
+
+    internal void RemoveSelected() => ChangeShelf(items => {
+        if (Projects.SelectedItem is not Snapshot item) return false;
+        int index = items.FindIndex(i => ReferenceEquals(i, item));
+        if (index < 0) return false;
+        items.RemoveAt(index);
+        return true;
+    }, () => DraftStatus.Text = T("Proje silindi.", "Project deleted."));
 }
