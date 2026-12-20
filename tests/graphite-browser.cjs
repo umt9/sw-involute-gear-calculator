@@ -94,6 +94,39 @@ const timeout = setTimeout(() => {
   const value = id => evaluate('document.getElementById("'+id+'").value');
   assert.deepEqual(await display(["ratio","center","d1","d2"]), ["2","60","40","80"]);
   await screenshot("desktop");
+  const libraryKey = "disli.v1.library";
+  const readLibrary = () => evaluate('JSON.parse(localStorage.getItem("disli.v1.library"))');
+  const loadLibrary = async items => {
+    await evaluate('localStorage.setItem("' + libraryKey + '",' + JSON.stringify(JSON.stringify(items)) + ')');
+    await cmd("Page.reload");
+    await wait('document.querySelector("#gear-diagram path") && document.readyState==="complete"');
+    await click("#projects summary");
+  };
+  const first = { name:"Redüktör", state:{ tool:"pair", values:["2","20","20","40","0","0"], selected:-1 } };
+  const second = { name:first.name, state:{ ...first.state, values:["2,5","20","20","60","0","0"] } };
+  await loadLibrary([first,second]);
+  const select = index => evaluate(`(() => {
+    const list = document.querySelector("#project-list");
+    list.selectedIndex = ${index};
+    list.dispatchEvent(new Event("change"));
+  })()`);
+  await select(1);
+  assert.match(await evaluate('document.querySelector("#project-info").textContent'), /20\/60/);
+  await click("#open-project");
+  assert.deepEqual(await display(["center"]),["100"],"Opening second same-name item must match its summary");
+  await click("#projects summary");
+  await click("#copy-project");
+  await wait('document.getElementById("project-list").length===3');
+  assert.deepEqual((await readLibrary())[0].state,second.state);
+  await select(2);
+  await evaluate('window.confirm=()=>true');
+  await click("#remove-project");
+  await wait('document.getElementById("project-list").length===2');
+  assert.deepEqual((await readLibrary()).slice(1),[first]);
+  console.log("PASS same-name selection, open, copy and single delete");
+  await click('[data-preset="standard"]');
+  await loadLibrary([]);
+  await click("#projects summary");
   if (!standalone) {
     await wait("navigator.serviceWorker.controller !== null");
     await cmd("Network.enable");

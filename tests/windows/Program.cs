@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using GearCalculator;
+using System.IO;
+using System.Text.Json;
 
 // Exercise the compiled WPF controls in memory. No window or file picker is shown.
 internal static class Program
@@ -29,10 +31,42 @@ internal static class Program
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    private static void LibrarySafety()
+    {
+        var folder = Directory.CreateTempSubdirectory("library-check-").FullName;
+        var path = Path.Combine(folder, "projects.json");
+        var pair = new WorkshopJob(1, WorkshopKind.ExternalSpur, 2, 20, 40, 20, null, false);
+        var reduction = pair with { Module = 2.5, Teeth2 = 60 };
+        string Row(WorkshopJob job) => JsonSerializer.Serialize(new { Title = "Redüktör", Job = job });
+        string both = $"[{Row(pair)},{Row(reduction)}]";
+        File.WriteAllText(path, both);
+        MainWindow Start()
+        {
+            var w = new MainWindow();
+            w.StartDrafts(folder);
+            return w;
+        }
+        var a = Start();
+        var b = Start();
+        a.ProjectSearch.Text = "REDUKTOR";
+        Require(a.Projects.Items.Count == 2, "Accent search lost duplicate.");
+        a.Projects.SelectedIndex = 1;
+        Require(a.SelectedInfo.Text.Contains("20/60"), "Wrong summary.");
+        Click(a.OpenSnapshot);
+        Require(a.WorkshopPane.ShelfSelection == reduction, "Wrong duplicate opened.");
+        Click(b.CopySnapshot);
+        string changed = File.ReadAllText(path);
+        Click(a.CopySnapshot);
+        Require(File.ReadAllText(path) == changed, "A stale window wrote into a changed library.");
+        a.Close();
+        b.Close();
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
         var app = new App();
+        LibrarySafety();
         var window = new MainWindow();
         var workshop = (WorkshopControl)window.FindName("WorkshopPane");
         T MainField<T>(string id) => (T)window.FindName(id);
