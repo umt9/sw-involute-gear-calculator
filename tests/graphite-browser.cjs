@@ -13,6 +13,8 @@ fs.mkdirSync(evidence, { recursive: true });
 const profile = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "disli-web-profile-"));
 const chrome = spawn(process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", [
   "--headless", "--disable-gpu", "--disable-extensions", "--no-first-run", "--remote-debugging-pipe",
+  "--no-default-browser-check", "--disable-background-networking", "--disable-sync",
+  "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
   "--user-data-dir=" + profile, "about:blank",
 ], { windowsHide: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
 let seq = 0;
@@ -85,7 +87,12 @@ const timeout = setTimeout(() => {
   });
   if (!standalone) await new Promise(resolve=>site.listen(0,"127.0.0.1",resolve));
   site.unref();
-  const origin=standalone ? pathToFileURL(input).href : "http://127.0.0.1:"+site.address().port+"/gear/";
+  const base=standalone ? pathToFileURL(input).href : "http://127.0.0.1:"+site.address().port+"/gear/";
+  const origin=standalone ? base+"#pair" : base;
+  if (process.env.GEAR_PLANET) {
+    assert.ok(standalone);
+    return await require("./planet-browser.cjs")({base,device,state,cmd,evaluate,wait,field,sleep,screenshot});
+  }
   if (process.env.GEAR_DRAFT) {
     assert.ok(standalone, "Pass the single HTML file to test file: storage");
     await device(1100,800);

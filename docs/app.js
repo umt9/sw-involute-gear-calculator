@@ -4,7 +4,8 @@ const english = typeof document !== "undefined" && document.documentElement.lang
 const locale = english ? "en-US" : "tr-TR";
 const translations = {
   "Dişli Atölyesi": "Gear Workshop",
-  "Dişli Atölyesi v3.5.0": "Gear Workshop v3.5.0",
+  "Dişli Atölyesi v3.6.0 · Önizleme": "Gear Workshop v3.6.0 · Preview",
+  "Planet Sistemi": "Planetary gears",
   "Koyu tema": "Dark mode",
   "GitHub deposu": "GitHub repository",
   "Dişli Çifti": "Gear pair",
@@ -333,7 +334,9 @@ function setupNavigation(document) {
   const links = document.querySelectorAll(".tool-nav a");
   const pages = document.querySelectorAll(".tool-page");
   const updatePage = () => {
-    const id = window.location.hash === "#measure" ? "measure" : "pair";
+    const hash = window.location.hash.slice(1) || document.documentElement.dataset.start;
+    const id = hash === "measure" || hash === "planet" ? hash : "pair";
+    document.body.classList.toggle("planet-mode", id === "planet");
     for (const page of pages) page.hidden = page.id !== id;
     for (const link of links) {
       if (link.hash === "#" + id) link.setAttribute("aria-current", "page");
@@ -1201,6 +1204,7 @@ if (typeof document !== "undefined") {
   setupCalculator(document);
   setupMeasurement(document);
   setupProjects(document);
+  setupPlanet(document);
   document.getElementById("startup-help").hidden = true;
   if (document.currentScript && document.currentScript.src && !window.AndroidGearFiles && location.protocol !== "file:" && "serviceWorker" in navigator) {
     const manifest = document.createElement("link");
@@ -1214,6 +1218,190 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
+  module.exports = { planetary, calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
     formatResult, diagramNote, renderDiagram, saveGearJob, readGearJob, searchKey, duplicateTitle, savedJob };
+}
+
+// Simple spur set, unshifted standard teeth. KHK Internal Gears, p. 2,
+// gear tooth conditions for planetary mechanisms. Dimensions are in mm.
+function planetary(input) {
+  const values = input.map(x => String(x).trim());
+  const [m,s,p,r,n] = values.map((x,i) => i ? (/^\d+$/.test(x) ? +x : NaN) : parseDecimal(x));
+  const bounds = [[0.01,100],[3,240],[3,240],[3,240],[2,12]];
+  const invalid = [m,s,p,r,n].map((v,i) => !(v>=bounds[i][0] && v<=bounds[i][1]));
+  if (invalid.some(Boolean)) return {invalid};
+  const required = s+2*p;
+  const radius = m*(s+p)/2;
+  const spacing = 2*radius*Math.sin(Math.PI/n);
+  const outside = m*(p+2);
+  const gap = spacing-outside;
+  const checks = [r===required,(s+r)%n===0,gap>1e-10*m];
+  return {m,s,p,r,n,checks,valid:checks.every(Boolean),required,radius,spacing,outside,
+    gap:Math.abs(gap)<1e-10*m?0:gap,angle:360/n,diameters:[m*s,m*p,m*r],
+    ratio:checks.every(Boolean)?1+r/s:null};
+}
+
+// Pitch radii in module units. Sample the flanks for display only.
+// For the ring, the profile describes the cut-away spaces between teeth.
+function planetOutline(z,internal=false) {
+  const R=z/2, base=R*Math.cos(Math.PI/9);
+  const low=R-(internal?1:1.25), high=R+(internal?1.25:1);
+  const step=2*Math.PI/z, half=r=>Math.max(0.002,step/4+involuteAt(R/base)-involuteAt(Math.max(1,r/base)));
+  const pts=[];
+  const at=(r,a)=>pts.push((r*Math.cos(a)).toFixed(4)+" "+(r*Math.sin(a)).toFixed(4));
+  for(let i=0;i<z;i++){
+    const a=i*step;
+    at(low,a-step/2);
+    at(low,a-half(low));
+    for(let j=0;j<=5;j++){
+      const r=high-(high-Math.max(base,low))*(5-j)/5;
+      at(r,a-half(r));
+    }
+    at(high,a);
+    for(let j=5;j>=0;j--){
+      const r=high-(high-Math.max(base,low))*(5-j)/5;
+      at(r,a+half(r));
+    }
+    at(low,a+half(low));
+  }
+  return "M"+pts.join("L")+"Z";
+}
+
+function planetDrawing(model,guides,zoom) {
+  const {s,p,r,n,angle,checks}=model;
+  const cx=(s+p)/2, rim=r/2+Math.max(3,r*.055);
+  const extent=Math.max(rim,cx+p/2+1)*1.13/zoom;
+  const circle=(a,cls)=>`<circle r="${a}" class="${cls}"/>`;
+  const hub=z=>circle(z*.19,"pg-hole")+circle(z*.26,"pg-detail");
+  const wheel=(z,cls)=>`<path class="${cls}" d="${planetOutline(z)}"/>`+hub(z)+
+    (guides?circle(z/2,"pg-pitch"):"");
+  const orbit=guides?circle(cx,"pg-orbit"):"";
+  const ringPhase=(p%2?0:180/r);
+  const planets=Array.from({length:n},(_,i)=>{
+    const a=i*angle-90;
+    const phase=(s*a+180*(p-1))/p;
+    return `<g transform="rotate(${a}) translate(${cx} 0) rotate(${phase})"><use href="#pg-gear"/></g>`;
+  }).join("");
+  return `<svg viewBox="${-extent} ${-extent} ${2*extent} ${2*extent}" aria-hidden="true">
+    <defs><g id="pg-gear">${wheel(p,"pg-blue")}</g></defs>
+    <path class="pg-ring" fill-rule="evenodd" transform="rotate(${ringPhase})"
+      d="M${-rim} 0a${rim} ${rim} 0 1 0 ${2*rim} 0a${rim} ${rim} 0 1 0 ${-2*rim} 0Z${planetOutline(r,true)}"/>
+    ${guides?circle(r/2,"pg-pitch"):""}
+    ${orbit}${wheel(s,"pg-sun")}${planets}
+    ${!checks[2]?Array.from({length:n},(_,i)=>`<g transform="rotate(${i*angle-90}) translate(${cx} 0)">${circle(p/2+1,"pg-collision")}</g>`).join(""):""}
+  </svg>`;
+}
+
+function setupPlanet(doc) {
+  const root=doc.getElementById("planet");
+  const tx=(tr,en)=>english?en:tr;
+  const names=[tx("Modül","Module"),tx("Güneş diş sayısı","Sun teeth"),tx("Planet diş sayısı","Planet teeth"),
+    tx("Halka diş sayısı","Ring teeth"),tx("Planet adedi","Planet count")];
+  const colors=["","sun","blue","ring",""];
+  const defaults=[2,20,20,60,4];
+  const fmt=n=>n.toLocaleString(english?"en-US":"tr-TR",{maximumFractionDigits:4,useGrouping:false});
+  const icon=i=>`<i class="pg-dot pg-${colors[i]}"></i>`;
+  const fields=names.map((name,i)=>`<div class="pg-field">
+    <label for="pg-${i}">${colors[i]?icon(i):""}${name}</label>
+    <div><button type="button" data-step="-1" aria-label="${name} −">−</button>
+    <input id="pg-${i}" value="${defaults[i]}" inputmode="${i?"numeric":"decimal"}" maxlength="12" autocomplete="off">
+    ${i?"":"<span>mm</span>"}<button type="button" data-step="1" aria-label="${name} +">+</button></div>
+    <small id="pg-error-${i}"></small>
+  </div>`).join("");
+  root.innerHTML=`<div class="pg-head"><h1 id="planet-title">${tx("Planet dişli sistemi","Planetary gear set")}</h1>
+    <span>v3.6 · ${tx("Önizleme","Preview")}</span></div>
+  <div class="pg-layout">
+    <section class="panel pg-input"><div class="pg-row"><h2>${tx("Ölçüler","Parameters")}</h2>
+      <button id="pg-reset" type="button">↺ ${tx("Sıfırla","Reset")}</button></div>
+      ${fields}
+      <button type="button" id="pg-match" hidden></button>
+      <div class="pg-type">${tx("Düz dişli · 20° basınç açısı","Spur gears · 20° pressure angle")}<br>${tx("Profil kaydırması yok","No profile shift")}</div>
+    </section>
+    <section class="pg-canvas">
+      <div class="pg-row"><h2>${tx("Ön görünüş","Front view")}</h2><div class="pg-zoom">
+        <button id="pg-out" aria-label="${tx("Uzaklaştır","Zoom out")}">−</button>
+        <button id="pg-fit" title="${tx("Sığdır","Fit")}">100%</button>
+        <button id="pg-in" aria-label="${tx("Yakınlaştır","Zoom in")}">+</button></div></div>
+      <div class="pg-stage"><div id="pg-art" role="img"></div></div>
+      <div class="pg-legend">${[tx("Güneş","Sun"),tx("Planet","Planet"),tx("Halka","Ring")].map((n,i)=>`<span>${icon(i+1)}${n}</span>`).join("")}
+        <label><input type="checkbox" id="pg-guides" checked> ${tx("Bölüm daireleri","Pitch circles")}</label>
+      </div>
+    </section>
+    <div class="pg-side">
+      <section class="panel"><h2>${tx("Aktarım oranı","Reduction ratio")}</h2>
+        <strong id="pg-ratio" aria-live="polite"></strong>
+        <div class="pg-config">${tx("Güneş giriş · Taşıyıcı çıkış","Sun input · Carrier output")}<br>${tx("Halka sabit","Ring fixed")}</div>
+        <dl id="pg-stats"></dl>
+      </section>
+      <section class="panel"><h2>${tx("Yerleşim kontrolleri","Assembly checks")}</h2><div id="pg-checks" role="status"></div></section>
+    </div>
+  </div>
+  <p class="pg-foot">${tx("Şematik görünüm. Mil delikleri ve halka et kalınlığı temsilidir. Bu önizleme projeye kaydedilmez.",
+  "Schematic view. Bores and rim thickness are illustrative. This preview is not saved to projects.")}</p>`;
+  const get=id=>doc.getElementById("pg-"+id);
+  const inputs=defaults.map((_,i)=>get(i));
+  let zoom=1;
+  function update(){
+    const d=planetary(inputs.map(e=>e.value));
+    inputs.forEach((e,i)=>{
+      const bad=!!d.invalid && d.invalid[i];
+      e.setAttribute("aria-invalid",String(bad));
+      e.setAttribute("aria-describedby","pg-error-"+i);
+      get("error-"+i).textContent=!bad?"":i===0?tx("0,01–100 mm girin.","Enter 0.01–100 mm."):
+        (i===4?"2–12":"3–240")+tx(" arasında tam sayı girin."," • enter a whole number.");
+    });
+    const art=get("art"), match=get("match");
+    match.hidden=true;
+    get("fit").textContent=Math.round(zoom*100)+"%";
+    get("out").disabled=zoom<=.5;
+    get("in").disabled=zoom>=2;
+    get("ratio").textContent=d.valid?fmt(d.ratio)+" : 1":"—";
+    get("stats").textContent="";
+    if(d.invalid){
+      art.textContent=get("checks").textContent=tx("İşaretli değerleri düzeltin.","Correct the highlighted values.");
+      art.removeAttribute("aria-label");
+      return;
+    }
+    const {checks,required,s,p,r,n,angle,radius,gap,diameters}=d;
+    const gapText=gap!==0 && Math.abs(gap)<.0001?"< "+fmt(.0001):fmt(Math.abs(gap));
+    if(!checks[0] && required<=240){
+      match.hidden=false;
+      match.textContent=tx("Halkayı "+required+" dişe ayarla","Set ring to "+required+" teeth");
+      match.onclick=()=>{inputs[3].value=required;update()};
+    }
+    const metrics=[
+      [tx("Güneş Ø","Sun Ø"),diameters[0]],[tx("Planet Ø","Planet Ø"),diameters[1]],
+      [tx("Halka Ø","Ring Ø"),diameters[2]],[tx("Yörünge yarıçapı","Orbit radius"),radius]];
+    get("stats").innerHTML=`<dt class="pg-caption">${tx("Bölüm çapları","Pitch diameters")}</dt>`+
+      metrics.map(([name,v],i)=>`<div><dt>${i<3?icon(i+1):""}${name}</dt><dd>${fmt(v)} mm</dd></div>`).join("");
+    const notes=[
+      [tx("Eşmerkezlilik","Concentricity"),checks[0]?r+" = "+s+" + 2 × "+p:
+        tx("Halka "+required+" diş olmalı.","Ring requires "+required+" teeth.")+(required>240?tx(" Güneşi veya planeti küçültün."," Reduce sun or planet teeth."):"")],
+      [tx("Eşit aralıklı montaj","Equal spacing"),checks[1]?fmt(angle)+"° · ("+s+" + "+r+") / "+n+" = "+(s+r)/n:
+        tx("Diş toplamı "+(s+r)+", "+n+" ile tam bölünmüyor.","Tooth sum "+(s+r)+" is not divisible by "+n+".")],
+      [tx("Planetler arası boşluk","Planet clearance"),checks[2]?gapText+" mm":
+        (gap===0?tx("Diş uçları temas ediyor.","Tooth tips touch."):gapText+tx(" mm çakışma."," mm overlap."))+tx(" Planet adedini azaltın."," Use fewer planets.")]];
+    get("checks").innerHTML=notes.map(([name,note],i)=>`<div class="pg-check ${checks[i]?"":"pg-fail"}">
+      <b>${checks[i]?"✓":"!"}</b><div>${name}<small>${note}</small></div></div>`).join("")+
+      (Math.min(s,p)<18?`<small class="pg-risk">${tx("18 dişin altında diş dibi kesilmesi riski var.","Undercut risk below 18 teeth.")}</small>`:"");
+    art.setAttribute("aria-label",s+" / "+p+" / "+r+" · "+n+tx(" planet"," planets"));
+    art.innerHTML=planetDrawing(d,get("guides").checked,zoom)+
+      (d.valid?"":`<span class="pg-invalid">${tx("Yerleşim uygun değil","Invalid layout")}</span>`);
+  }
+  inputs.forEach((field,i)=>{
+    field.oninput=update;
+    for(const btn of field.parentElement.querySelectorAll("button")){
+      btn.onclick=()=>{
+        const v=parseDecimal(field.value);
+        field.value=fmt((Number.isFinite(v)?v:defaults[i])+Number(btn.dataset.step)*(i?1:.25));
+        update();
+      };
+    }
+  });
+  get("reset").onclick=()=>{inputs.forEach((e,i)=>e.value=defaults[i]);zoom=1;get("guides").checked=true;update()};
+  get("guides").onchange=update;
+  get("out").onclick=()=>{zoom=Math.max(.5,zoom-.25);update()};
+  get("in").onclick=()=>{zoom=Math.min(2,zoom+.25);update()};
+  get("fit").onclick=()=>{zoom=1;update()};
+  update();
 }

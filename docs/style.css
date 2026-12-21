@@ -487,3 +487,105 @@ output, input, td { font-variant-numeric: tabular-nums; }
   html:lang(en) #module-options td:nth-child(2)::before { content: "Outside diameter"; }
   html:lang(en) #module-options td:nth-child(3)::before { content: "Diameter deviation"; }
 }
+
+/* Planet preview */
+.planet-mode .project-bar, .planet-mode #draft-warning:not([hidden]) { display: none; }
+.planet-mode .workspace-tools .tool-nav { margin-top: 0; }
+#planet { --sun: #ffbb58; --blue: #57cddb; --ring: #b5b3ff; }
+.pg-head,.pg-row,.pg-legend,.pg-legend label,.pg-legend span,.pg-zoom,.pg-check,.pg-field label,#pg-stats div {
+  display: flex; align-items: center;
+}
+.pg-head { gap: .75rem; margin: 1.55rem 0 1.15rem; flex-wrap: wrap; }
+.pg-head h1 { font: 700 clamp(1.35rem,2vw,1.85rem) system-ui,sans-serif; letter-spacing: -.035em; }
+.pg-head span { font-size: .78rem; color: var(--teal); padding: .28rem .6rem; border-radius: .4rem; background: var(--selected-background); font-weight: 650; }
+.pg-layout { display: grid; grid-template-columns: minmax(15rem,.9fr) minmax(23rem,2fr) minmax(17.75rem,1fr); gap: 1rem; }
+.pg-layout > *, .pg-side { min-width: 0; }
+.pg-layout .panel { padding: 1.2rem; }
+.pg-layout h2 { font-size: 1.05rem; letter-spacing: -.02em; }
+.pg-row,#pg-stats div { justify-content: space-between; }
+.pg-layout button { border: 1px solid var(--line); background: var(--control-background); border-radius: .45rem; font-weight: 650; min-height: 2.25rem; }
+.pg-layout button:enabled:hover { background: var(--selected-background); color: var(--teal); }
+#pg-reset,#pg-match { color: var(--teal); font-size: .82rem; padding: .35rem .6rem; }
+#pg-match { margin-top: .75rem; width: 100%; }
+.pg-field { margin-top: 1.05rem; }
+.pg-field label { font-size: .875rem; font-weight: 600; margin-bottom: .45rem; }
+.pg-dot { display: inline-block; width: .66rem; height: .66rem; border-radius: 50%; margin-right: .48rem; border: 1px solid #0003; }
+.pg-sun { background: var(--sun); }
+.pg-blue { background: var(--blue); }
+.pg-ring { background: var(--ring); }
+.pg-field > div { display: flex; align-items: center; background: var(--control-background); border: 1px solid var(--control-line); border-radius: .55rem; padding: .12rem; }
+.pg-field > div:focus-within { outline: 2px solid var(--teal); outline-offset: 1px; }
+.pg-field button { flex: none; width: 2.6rem; font-size: 1.25rem; border-color: transparent; color: var(--teal); }
+.pg-field input { width: 100%; min-width: 0; padding: .3rem 0; background: transparent; font: 600 1rem var(--mono); text-align: center; border: none; outline: none; }
+.pg-field input[aria-invalid=true],.pg-field small,.pg-risk { color: var(--advisory-ink); }
+.pg-field span { color: var(--muted); font-size: .8rem; }
+.pg-field small:not(:empty),.pg-risk { display: block; margin-top: .35rem; }
+.pg-type,.pg-foot,.pg-config,.pg-check small { color: var(--muted); font-size: .83rem; line-height: 1.5; }
+.pg-type { border-top: 1px solid var(--line); padding-top: .9rem; margin-top: 1.25rem; }
+.pg-foot { margin: .9rem 0 2rem; }
+.pg-canvas { display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; border: 1px solid #304052; background: #152232; color: #edf5ff; border-radius: .75rem; }
+.pg-canvas .pg-row { padding: .85rem 1.1rem; border-bottom: 1px solid #354659; }
+.pg-zoom { border: 1px solid #45586b; border-radius: .45rem; overflow: hidden; }
+.pg-zoom button { font-size: 1.1rem; width: 2.2rem; border: none; border-radius: 0; background: #203348; }
+#pg-fit { width: 3.5rem; font: 600 .82rem var(--mono); }
+.pg-stage { position: relative; min-height: 24rem; background-color: #101c2b;
+  background-image: linear-gradient(#93b2d310 1px,transparent 1px),linear-gradient(90deg,#93b2d310 1px,transparent 1px);
+  background-size: 24px 24px; background-position: center; }
+#pg-art { display: grid; place-items: center; position: absolute; inset: 0; overflow: hidden; text-align: center; }
+#pg-art svg { width: 100%; height: 100%; position: absolute; }
+/* Reused planet geometry lives inside SVG use elements. Match the shapes
+   directly so their styles also apply inside the instance tree. */
+path.pg-ring,path.pg-sun,path.pg-blue,circle.pg-hole,circle.pg-detail,circle.pg-pitch,circle.pg-orbit,circle.pg-collision {
+  vector-effect: non-scaling-stroke; stroke-width: 1.65; stroke-linejoin: round;
+}
+path.pg-ring { fill: #464875; stroke: var(--ring); }
+path.pg-sun { fill: #ad671d; stroke: var(--sun); }
+path.pg-blue { fill: #146274; stroke: var(--blue); }
+circle.pg-hole { fill: #101c2b; stroke: #c8e8faad; }
+circle.pg-detail { stroke: #d9f1ff61; fill: none; stroke-width: 1; }
+circle.pg-pitch,circle.pg-orbit { fill: none; stroke: #ffffff69; stroke-width: 1; stroke-dasharray: 4 4; }
+circle.pg-orbit { stroke: #abc3deac; stroke-dasharray: 9 6; }
+circle.pg-collision { stroke: #ff8270; stroke-width: 2.5; fill: #ff765321; }
+.pg-invalid { position: absolute; bottom: .7rem; background: #ffdcca; color: #7e3017; border-radius: .35rem; font-size: .82rem; font-weight: 700; padding: .35rem .65rem; }
+.pg-legend { padding: 1.1rem; gap: .85rem; flex-wrap: wrap; font-size: .82rem; border-top: 1px solid #354659; }
+.pg-legend label { margin-left: auto; gap: .35rem; cursor: pointer; }
+.pg-legend input { accent-color: var(--blue); width: 1rem; height: 1rem; }
+.pg-side { display: grid; gap: 1rem; grid-template-rows: auto 1fr; }
+#pg-ratio { display: block; font: 700 2.5rem system-ui,sans-serif; color: var(--teal); letter-spacing: -.045em; margin: .4rem 0; }
+#pg-stats { margin: 1rem 0 0; border-top: 1px solid var(--line); }
+#pg-stats div { font-size: .86rem; margin-top: .55rem; gap: .4rem; }
+#pg-stats dd { font: 600 .875rem var(--mono); margin: 0; }
+#pg-stats div:last-child { border-top: 1px solid var(--line); padding-top: .7rem; margin-top: .8rem; }
+.pg-caption { font-weight: 650; margin-top: .8rem; font-size: .85rem; }
+.pg-check { gap: .7rem; align-items: flex-start; margin-top: 1.05rem; font-size: .88rem; font-weight: 600; }
+.pg-check b { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; color: #10674c; background: #c4f0db; flex: none; }
+.pg-check small { display: block; font-weight: 400; margin-top: .12rem; }
+.pg-fail b { background: #ffd6bf; color: #872a12; }
+.pg-fail small { color: var(--advisory-ink); }
+@media (max-width: 67rem) {
+  .pg-layout { grid-template-columns: minmax(14rem,1fr) minmax(18rem,2fr); }
+  .pg-side { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
+}
+@media (max-width: 46rem) {
+  .pg-layout,.pg-side { display: flex; flex-direction: column; }
+  .pg-canvas { order: -1; }
+  .pg-stage { min-height: 0; height: min(87vw,27rem); }
+  .pg-head { margin: .9rem 0; gap: .35rem; }
+  .pg-legend { padding: .8rem; gap: .6rem; font-size: .76rem; }
+  .pg-legend label { margin: 0; }
+  .pg-layout .panel { padding: 1rem; }
+  .pg-input { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  .pg-field,.pg-type { margin: 0; }
+  .pg-input > .pg-row,.pg-type,#pg-match,.pg-field:nth-child(2) { grid-column: 1 / -1; }
+  .pg-field button { width: 2rem; min-height: 2.55rem; }
+  .pg-field label { font-size: .8rem; }
+  .pg-field input { font-size: 1rem; }
+  .pg-canvas .pg-row { padding: .65rem .8rem; }
+  .pg-layout h2 { font-size: .97rem; }
+  .tool-nav { gap: .3rem; }
+  .tool-nav a { padding: .7rem .5rem; font-size: .8rem; }
+}
+@media (max-width: 23rem) {
+  .pg-input { grid-template-columns: minmax(0,1fr); }
+  .tool-nav a { padding-inline: .34rem; font-size: .74rem; }
+}
