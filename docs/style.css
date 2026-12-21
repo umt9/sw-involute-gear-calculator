@@ -73,7 +73,7 @@ a { color: inherit; }
 }
 .masthead { min-height: 4.25rem; padding-block: .45rem; flex-wrap: wrap; }
 .header-actions { display: flex; align-items: center; gap: clamp(.4rem, 2vw, 1rem); margin-inline-start: auto; }
-#theme-toggle {
+.theme-control {
   display: inline-flex;
   align-items: center;
   gap: .35rem;
@@ -85,10 +85,58 @@ a { color: inherit; }
   color: var(--teal);
   font-size: .8rem;
   font-weight: 650;
+  cursor: pointer;
 }
-#theme-toggle[hidden] { display: none; }
-#theme-toggle:hover { background: var(--selected-background); }
-#theme-icon { font-size: 1.1rem; line-height: 1; }
+.theme-control:hover { background: var(--selected-background); }
+#theme-toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  width: 2rem;
+  height: 1.18rem;
+  border: 1px solid var(--control-line);
+  border-radius: 2rem;
+  background: var(--control-background);
+  cursor: pointer;
+}
+#theme-toggle::before {
+  content: "";
+  display: block;
+  width: .8rem;
+  height: .8rem;
+  margin: .125rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+#theme-toggle:checked { background: var(--teal); }
+#theme-toggle:checked::before { transform: translateX(.8rem); background: var(--action-ink); }
+button, summary, .theme-control, .tool-nav a { touch-action: manipulation; }
+#startup-help {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: var(--advisory-background);
+  color: var(--advisory-ink);
+  border-radius: .6rem;
+  line-height: 1.5;
+}
+#startup-help p { margin-top: .35rem; }
+#startup-help:not([hidden]) ~ * { display: none; }
+/* A preview that blocks scripts can still display a readable help screen. */
+:root:not([data-system-theme]):has(#theme-toggle:checked) {
+  color-scheme: dark;
+  --background: #202327;
+  --paper: #292d32;
+  --ink: #f2f4f6;
+  --teal: #a8dcff;
+  --action-ink: #152531;
+  --selected-background: #31475a;
+  --advisory-background: #402a29;
+  --advisory-ink: #eb8585;
+}
+@media (max-width: 23rem) {
+  .masthead .brand-mark { display: none; }
+  .masthead { gap: .35rem; }
+}
 .brand { display: inline-flex; align-items: center; gap: .6rem; font-weight: 750; text-decoration: none; }
 .brand-mark {
   display: grid;

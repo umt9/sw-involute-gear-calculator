@@ -5,6 +5,7 @@ const locale = english ? "en-US" : "tr-TR";
 const translations = {
   "Dişli Atölyesi": "Gear Workshop",
   "Dişli Atölyesi v3.5.0": "Gear Workshop v3.5.0",
+  "Koyu tema": "Dark mode",
   "GitHub deposu": "GitHub repository",
   "Dişli Çifti": "Gear pair",
   "Ölçüden Tanı": "Identify gear",
@@ -818,7 +819,9 @@ function savedJob({ tool, values, selected }) {
 // Count JSON keys including duplicates, ignoring colons inside string values.
 function fieldCount(raw) {
   let count = 0;
-  for (const token of raw.matchAll(/"(?:\\.|[^"\\])*"(\s*:)?/g)) if (token[1]) count++;
+  const strings = /"(?:\\.|[^"\\])*"(\s*:)?/g;
+  let token;
+  while ((token = strings.exec(raw)) !== null) if (token[1]) count++;
   return count;
 }
 
@@ -1006,11 +1009,12 @@ function setupProjects(doc) {
     warning = "";
     try {
       snapshot = localStorage.getItem(key);
-      const items = JSON.parse(snapshot ?? "[]");
+      const raw = snapshot === null ? "[]" : snapshot;
+      const items = JSON.parse(raw);
       if (!Array.isArray(items)) throw new Error();
       // JSON.parse silently discards repeated property names. Each v1 entry
       // has two record fields and three state fields, including nested keys.
-      if (fieldCount(snapshot ?? "[]") !== items.length * 5) warning = damaged;
+      if (fieldCount(raw) !== items.length * 5) warning = damaged;
       const identities = new Set();
       for (const item of items) {
         try {
@@ -1024,7 +1028,7 @@ function setupProjects(doc) {
           records.push(item);
         } catch { warning = damaged; }
       }
-      if (!navigator.locks?.request && !warning)
+      if (!(navigator.locks && navigator.locks.request) && !warning)
         warning = tr("Bu tarayıcı güvenli yazmayı desteklemiyor. Kitaplık salt okunur.");
     } catch {
       warning = tr("Kitaplık okunamadı. Yerel depolamayı kontrol edin.");
@@ -1134,7 +1138,8 @@ if (typeof document !== "undefined") {
   setupCalculator(document);
   setupMeasurement(document);
   setupProjects(document);
-  if (document.currentScript?.src && !window.AndroidGearFiles && location.protocol !== "file:" && "serviceWorker" in navigator) {
+  document.getElementById("startup-help").hidden = true;
+  if (document.currentScript && document.currentScript.src && !window.AndroidGearFiles && location.protocol !== "file:" && "serviceWorker" in navigator) {
     const manifest = document.createElement("link");
     manifest.rel = "manifest";
     manifest.href = "manifest.webmanifest";
