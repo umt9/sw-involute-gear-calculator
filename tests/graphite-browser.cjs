@@ -86,6 +86,11 @@ const timeout = setTimeout(() => {
   if (!standalone) await new Promise(resolve=>site.listen(0,"127.0.0.1",resolve));
   site.unref();
   const origin=standalone ? pathToFileURL(input).href : "http://127.0.0.1:"+site.address().port+"/gear/";
+  if (process.env.GEAR_DRAFT) {
+    assert.ok(standalone, "Pass the single HTML file to test file: storage");
+    await device(1100,800);
+    return await require("./draft-race.cjs")({send, sessionId, origin, evidence, sleep});
+  }
   if (process.env.GEAR_TOUCH) {
     await device(360,800);
     await state("light");
@@ -222,6 +227,7 @@ const timeout = setTimeout(() => {
   assert.deepEqual((await readLibrary()).map(x => x.state.values[3]), ["60"]);
   assert.equal(await evaluate('document.querySelector("#open-project").disabled'),true);
   await click('[data-preset="compact"]');
+  await wait('!document.querySelector("#draft-warning").hidden');
   assert.equal(await evaluate('JSON.parse(localStorage.getItem("disli.v1.pair")).values[3]'),"60");
   assert.match(await evaluate('document.querySelector("#project-status").textContent'),/kaydedilemedi/);
   // Queue two writes under the same Web Lock and release them in a fixed order.
@@ -287,6 +293,7 @@ const timeout = setTimeout(() => {
   assert.equal(await value("project-list"),"Redüktör");
   const [original] = await readLibrary();
   await click('[data-preset="standard"]');
+  await wait('JSON.parse(localStorage.getItem("disli.v1.pair"))?.values[3]==="40" && document.querySelector("#project-status").textContent==="Taslak bu cihazda"');
   const priorDraft = await evaluate('localStorage.getItem("disli.v1.pair")');
   await field("#project-search","deneme");
   assert.ok(await evaluate('["open","copy","export","remove"].every(id => document.getElementById(id+"-project").disabled)'));

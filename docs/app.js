@@ -87,6 +87,11 @@ const translations = {
   "Uygun": "Within",
   "Dışında": "Outside",
   "Taslak bu cihazda": "Draft saved locally",
+  "Taslak kaydediliyor…": "Saving draft…",
+  "Taslağı .gearjob olarak indir": "Download draft as .gearjob",
+  "Taslak başka bir sekmede değişti. Bu sekmedeki girişler kaydedilemedi.": "Another tab changed the draft. Your edits in this tab were not saved.",
+  "Güvenli kayıt desteği yok. Otomatik kayıt kapalı.": "Safe storage is unavailable. Autosave is off.",
+  "Bu sekmeyi kapatmadan önce girişlerinizi yedekleyin.": "Back up your entries before closing this tab.",
   "Taslak geri yüklendi": "Draft restored",
   "Yerel taslak okunamadı.": "Could not read the local draft.",
   "Kitaplık okunamadı. Yerel depolamayı kontrol edin.": "Cannot read library. Check local storage.",
@@ -891,20 +896,77 @@ function setupProjects(doc) {
       doc.querySelector(".adjustments").open = true;
   }
   function buttons() {
-    const { past, future } = histories[active()];
+    const { past, future, warning, current } = histories[active()];
     get("undo").disabled = !past.length;
     get("redo").disabled = !future.length;
+    get("draft-warning").hidden = !warning;
+    get("draft-message").textContent = warning
+      ? warning + " " + tr("Bu sekmeyi kapatmadan önce girişlerinizi yedekleyin.") : "";
+    get("draft-backup").disabled = !warning || !savedJob(current);
   }
-  function persist(tool) {
+  get("draft-backup").onclick = () => {
+    const job = savedJob(histories[active()].current);
+    if (job) saveGearJob(doc, job);
+  };
+  const noLocks = tr("Güvenli kayıt desteği yok. Otomatik kayıt kapalı.");
+  const conflict = tr("Taslak başka bir sekmede değişti. Bu sekmedeki girişler kaydedilemedi.");
+  const failed = tr("Taslak kaydedilemedi. Dosya olarak yedekleyin.");
+  // A second renderer can still see stale localStorage immediately after a
+  // short lock is released. Keep a single writer for this draft per page.
+  function ownDraft(h, key) {
+    if (!h.owner) h.owner = new Promise((resolve, reject) => {
+      navigator.locks.request(key + ".writer", {ifAvailable:true}, lock => {
+        if (!lock) return resolve(false);
+        return new Promise(release => {
+          h.release = release;
+          resolve(true);
+        });
+      }).catch(reject);
+    });
+    return h.owner;
+  }
+  window.addEventListener("pagehide", () => {
+    for (const h of Object.values(histories)) {
+      h.revision++;
+      if (h.release) h.release();
+      h.owner = h.release = null;
+    }
+  });
+  async function persist(tool) {
     const h = histories[tool];
+    const revision = ++h.revision;
+    const key = prefix + tool;
+    const pending = tr("Taslak kaydediliyor…");
+    if (tool === active()) status(pending);
+    buttons();
     try {
-      if (localStorage.getItem(prefix + tool) !== h.raw) throw new Error();
-      const next = JSON.stringify(validate(h.current));
-      localStorage.setItem(prefix + tool, next);
-      if (localStorage.getItem(prefix + tool) !== next) throw new Error();
-      h.raw = next;
-      status(tr("Taslak bu cihazda"));
-    } catch { status(tr("Taslak kaydedilemedi. Dosya olarak yedekleyin.")); }
+      if (!(navigator.locks && navigator.locks.request)) h.warning = noLocks;
+      else if (h.raw === undefined) h.warning = failed;
+      else if (h.warning !== conflict) {
+        const owns = await ownDraft(h, key);
+        if (revision !== h.revision) return;
+        if (!owns) h.warning = conflict;
+        else await navigator.locks.request(key, () => {
+          // Coalesce queued edits. Only the last edit can compare and replace
+          // the version this tab loaded or successfully saved itself.
+          if (revision !== h.revision) return;
+          if (localStorage.getItem(key) !== h.raw) {
+            h.warning = conflict;
+            return;
+          }
+          const next = JSON.stringify(validate(h.current));
+          localStorage.setItem(key, next);
+          if (localStorage.getItem(key) !== next) throw new Error();
+          h.raw = next;
+          h.warning = "";
+        });
+      }
+    } catch {
+      if (revision === h.revision) h.warning = failed;
+    }
+    if (revision !== h.revision || tool !== active()) return;
+    if (get("project-status").textContent === pending)
+      status(h.warning || tr("Taslak bu cihazda"));
     buttons();
   }
   function record(tool) {
@@ -929,7 +991,8 @@ function setupProjects(doc) {
         status(tr("Taslak geri yüklendi"));
       }
     } catch { raw = undefined; status(tr("Yerel taslak okunamadı.")); }
-    histories[tool] = { raw, past: [], future: [], current: capture(tool) };
+    histories[tool] = { raw, past: [], future: [], current: capture(tool), revision: 0,
+      warning: !(navigator.locks && navigator.locks.request) ? noLocks : raw === undefined ? failed : "" };
     forms[tool].addEventListener("input", e => { if (e.target.id && e.target !== forms[tool]) record(tool); });
     forms[tool].addEventListener("submit", () => record(tool));
   }

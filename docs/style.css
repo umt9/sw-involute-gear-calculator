@@ -431,6 +431,20 @@ output, input, td { font-variant-numeric: tabular-nums; }
 #pair .key-results .ratio-base, .quick-results .ratio-base { color: var(--teal); font-size: inherit; font-weight: 700; }
 #pair .key-results .ratio-base { font-size: clamp(.9rem, 3vw, 1.45rem); }
 .workspace-tools { margin: 1rem 0; }
+#draft-warning:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: 1rem;
+  padding: .85rem;
+  background: var(--advisory-background);
+  color: var(--advisory-ink);
+  border: 1px solid currentColor;
+  border-radius: .6rem;
+}
+#draft-message { flex: 1 1 18rem; }
+#draft-backup { background: var(--paper); padding: .65rem; min-height: 44px; }
 .library input[type="file"] { padding-inline: .25rem; font-size: .75rem; }
 @media (min-width: 48rem) {
   .workspace-tools { display: flex; align-items: flex-start; gap: 1rem; }
