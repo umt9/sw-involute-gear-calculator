@@ -21,7 +21,7 @@ Yanakların uçta veya kökte sayısal olarak çakışmasını önlemek için or
 
 ## Derleme
 
-Windows masaüstü uygulamasını [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) ile çalıştırabilirsiniz.
+Windows masaüstü uygulamasını [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) ile çalıştırabilirsiniz. Planet ve devir hesabı için Microsoft Edge WebView2 çalışma zamanı gerekir.
 
 ```powershell
 dotnet run --project GearCalculator/GearCalculator.csproj -c Release
@@ -33,11 +33,12 @@ Android paketini yeniden üretmek için [APK derleme yönergelerini](android/REA
 dotnet publish GearCalculator/GearCalculator.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-Web örneğini açmak için `docs/index.html` dosyasını bir tarayıcıda açın. Hesap testleri için Node.js kullanın.
+Web örneğini açmak için `docs/index.html` dosyasını bir tarayıcıda açın. Hesap testleri için Node.js kullanın. Çevrimdışı paket komutu için henüz var olmayan bir dosya adı seçin.
 
 ```sh
 node shared/generate.js --check
 node --test tests/*.test.js
+node tools/package-web.cjs Disli-Atolyesi-Web.html
 ```
 
 Windows'ta proje kökünden geometri, kayıt, arayüz ve platformlar arası aktarım kontrollerini çalıştırabilirsiniz. Son örnekte yeni bir geçici klasör kullanılır. Android paketini sınamak için `export-jobs.js` komutuna ikinci argüman olarak APK'dan çıkarılan `assets/app.js` yolunu verin. Bu kontrol dosya seçicinin JavaScript tarafını taklit eder. Gerçek cihazda dosya kaydetmeyi ayrıca kontrol edin.

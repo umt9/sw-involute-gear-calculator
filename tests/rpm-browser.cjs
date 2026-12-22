@@ -17,7 +17,8 @@ module.exports = async ({base,device,state,cmd,evaluate,wait,field,sleep,screens
     await cmd("Page.navigate",{url:base+"#workshop"});
   }
   await wait('typeof document.setRatioGoal==="function" && typeof document.rpmAnimationRate==="function"');
-  if(!native)await click("open-rpm");else await route("rpm");
+  if(!native)await click("open-rpm");
+  else await wait('location.hash==="#rpm"');
   await wait('!document.querySelector("#rpm").hidden');
   assert.match(await text("rpm-value-out"),/375/);
   assert.match(await text("rpm-direction"),/Ters/);
