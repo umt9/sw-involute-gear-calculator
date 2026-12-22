@@ -1,24 +1,43 @@
-# Dişli Atölyesi · özellik planı
+# Dişli Atölyesi · Yol haritası
 
-**Önerilen amaç:** Atölyedeki bir ölçüyü veya tasarım hedefini, kontrol edilebilir dişli ölçülerine ve SOLIDWORKS’te kullanılabilecek geometriye dönüştürmek. Windows’taki **Tek Dişli** ve web ile Android’deki **Dişli Çifti** bu işin iki adımı.
+[Başlangıç](README.md) · [English](#english) · [Tüm sürümler](https://github.com/umt9/sw-involute-gear-calculator/releases)
 
-## Mevcut uygulamada gördüklerimiz
+Dişli Atölyesi’nin amacı, ölçüleri veya hedef oranı girerek bir dişli düzeni seçmenizi, hareketini incelemenizi ve tasarımı aynı uygulamada geliştirmenizi sağlamaktır.
 
-- Windows’ta temel daireden SOLIDWORKS denklemleri üretiliyor. Görsel önizleme ise her dişi düz çizgi parçalarıyla gösteriyor. Modül, diş sayısı ve açı sonuçlarıyla çizimin varsayımlarını aynı yerde görmek zor.
-- Windows’ta diş sayısı ondalıklı okunabiliyor, çizimde aşağı yuvarlanıyor. Örneğin 20,5 girişinde hesap ile çizim farklı diş sayılarını kullanabiliyor. Konik dişlide koni açısı 45° sabit.
-- Telefonda çiftin iki diş sayısını önceden bilmek gerekiyor. CSV ile ölçüler taşınabiliyor. Windows tarafında aynı işi dosyadan açıp sürdürme akışı bulunmuyor.
+## Yayımlanan sürümler
 
-## Birlikte seçilecek geliştirmeler
+| Sürüm | Neler değişti? |
+| --- | --- |
+| [v3.3.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.3.0) | Dış düz dişli çiftlerinde ortak hesaplama motoru, dengeli profil kaydırma ve diş boşluğu. Son kararlı Android paketi bu sürümdedir. |
+| [v3.4.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.4.0) | Windows ve web için açık ve koyu tema, yerel projeler, geri alma ve yineleme. |
+| [v3.4.1](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.4.1) | Hasarlı kitaplıklardan sağlam kayıtları kurtarma ve Windows’ta daha düşük bellek kullanımı. [Canlı site](https://umt9.github.io/sw-involute-gear-calculator/) bu sürümü kullanıyor. |
+| [v3.5.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.5.0) | Windows ve çevrimdışı web için proje arama, kopyalama, ölçü özeti, kaydı açmadan dışa aktarma ve çakışan kayıtları koruma. |
 
-| Sıra | Özellik | Atölyede kullanım ve kabul örneği | Efor |
-| --- | --- | --- | --- |
-| 1 | Güvenilir hesap temeli | 20,5 diş girişinde tutarsız çizimi durdur. Normal ve alın düzlemindeki değerleri etiketle. Ortak bir dış düz dişli örneğinde Windows ve telefon aynı bölüm ve temel çaplarını vermeli. | Küçük–orta |
-| 2A | Ölçülen dişliyi tanı | Dış çapı ve sayılan dişleri gir. Örneğin 44 mm ve 20 diş için, standart ve profil kaydırmasız dış düz dişli varsayımıyla 2 mm modül öner. Ölçüm toleransını ve aşınma/profil kaydırması belirsizliğini göster. | Orta |
-| 2B | Sabit millere çift seç | Mil mesafesi, modül, hedef oran ve toleransı gir. 60 mm, 2 mm modül ve 2:1 oran için 20/40 çiftini bul. Alternatifleri mesafe ve oran hatasıyla sırala. | Orta |
-| 3 | Telefondaki hesabı SOLIDWORKS’e taşı | Telefondan bir proje dosyası çıkar, Windows’ta aç, pinyonu veya çarkı seç. Birimleri, basınç açısını ve diş sayısını koruyarak denklemleri ve geçerli parametre aralığını kopyala. | Orta |
-| 4 | Doğrulanmış CAD profili | İlk etapta yalnız standart dış düz dişli için evolvent yanak ve açıkça tanımlanmış kök geometrisi üret. DXF’yi SOLIDWORKS’e geri alıp kapalı konturu, birimi ve örnek çapları ölçerek doğrula. | Büyük |
-| 5 | Atölye föyü ve karşılaştırma | İki adayı aynı tabloda karşılaştır. Seçilen çiftin girişlerini, varsayımlarını, çaplarını ve oranını tek sayfada yazdır. | Küçük–orta |
+## v3.6.0 · İnceleme aşamasında
 
-**Önerdiğim sıra:** Önce 1. Sonra en sık yapılan işe göre **2A veya 2B**, ardından seçilen işin sonucunu CAD’e taşıyan 3. DXF için doğrulanmış profil gerekir. Föy ve karşılaştırma, gerçek bir iş kaydında ihtiyaç görüldüğünde öne alınabilir.
+[Önizleme 4](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.0-preview.4) Windows x64, çevrimdışı HTML ve Android test paketi olarak yayımlandı. Bu sürümde planet sistemi, hedef oran araması, ölçü kilitleri, montaj alanı kontrolü ve etkileşimli 2B çizimler denenebilir.
 
-Eforlar göreli tahmindir. Bu liste, birlikte karar vermek için hazırlanmış bir taslaktır.
+### Kararlı sürümden önce yapılacak kontroller
+
+- Fiziksel bir Android cihazda dokunma, çizim dışındaki kaydırma ve dosya aktarımı.
+- Üç platformda aynı girdilerle oran önerileri, kilitler ve uyarılar. Örnek kontrolde 20/20/60 diş ve dört planet ile güneşin dört turuna taşıyıcının bir turu karşılık gelmeli.
+- Montaj sınırı aşıldığında son geçerli çizimin korunması. Örneğin 51 mm alan gerektiren bir düzen 50 mm sınırına sığmamalı.
+- Arayüz geri bildirimlerinin değerlendirilmesi ve başka bir yazılıma bağımlılık izlenimi veren eski ifadelerin kaldırılması.
+
+## v4.0.0 · Planlanan
+
+v3.6 incelemesinden sonra 3B geometri, üretim toleransları ve dilimleme yazılımlarına aktarılabilen STL/3MF dosyaları üzerinde çalışılması planlanıyor. Bu özellikler mevcut paketlerde bulunmuyor.
+
+## English
+
+[Getting started](README.en.md) · [Release history](https://github.com/umt9/sw-involute-gear-calculator/releases)
+
+| Status | Scope |
+| --- | --- |
+| [v3.3.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.3.0) | Shared spur gear calculations, balanced profile shift and backlash. This is the latest stable Android download. |
+| [v3.4.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.4.0) and [v3.4.1](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.4.1) | Themes, local projects, undo and redo, recovery of readable records and lower memory use on Windows. The live site runs v3.4.1. |
+| [v3.5.0 · Stable](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.5.0) | Search, duplicate, inspect and export saved projects. Windows and the offline web app guard against conflicting edits. |
+| [v3.6.0 · Preview 4](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.0-preview.4) | Planetary gears, target ratios, locked dimensions, mounting space checks and interactive 2D drawings. |
+| v4.0.0 · Planned | 3D geometry, manufacturing tolerances and STL/3MF export for slicers after the v3.6 review. |
+
+Before the stable v3.6 release, we plan to check touch controls and file transfers on a physical Android device, compare results across platforms and review the interface. A 20/20/60 gear set with four planets should give a 4:1 ratio with the ring fixed. A design requiring 51 mm must be rejected when the limit is 50 mm, with the last valid drawing still visible.
