@@ -10,11 +10,11 @@ Gear Workshop is a standalone app for calculating gear dimensions and inspecting
 | --- | --- | --- |
 | Windows x64 | v3.5.0 · Stable | [Windows executable](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.5.0/Disli-Atolyesi-Windows-x64.exe) |
 | Offline web app | v3.5.0 · Stable | [Single HTML file](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.5.0/Disli-Atolyesi-Web.html) |
-| Try the calculator online | v3.4.1 · Live site | [Open in your browser](https://umt9.github.io/sw-involute-gear-calculator/) |
-| Android 8.0 or later | v3.3.0 · Stable Android release | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.3.0/Disli-Atolyesi-Android.apk) |
+| Try the calculator online | v3.5.0 · Live site | [Open in your browser](https://umt9.github.io/sw-involute-gear-calculator/) |
+| Android 8.0 or later | v3.5.0 · Stable | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.5.0/Disli-Atolyesi-Android.apk) |
 | Try planetary gears | v3.6.0 · Preview 4 | [Android test APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.0-preview.4/Disli-Atolyesi-Android-360-Test.apk) · [All preview downloads](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.0-preview.4) |
 
-**Download [v3.5.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.5.0) to search and duplicate projects.** These features are not yet available on the live site. The Windows executable is unsigned and runs without installation. Open the offline HTML file in a current version of Chrome or Edge. The Android preview installs alongside the stable app.
+**[v3.5.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.5.0) is available on all platforms.** If the browser still shows the previous version, close all tabs running the app and reopen the site. The Windows executable is unsigned and runs without installation. Open the offline HTML file in a current version of Chrome or Edge. The Android preview installs alongside the stable app.
 
 ![The v3.5.0 web app showing a 20-tooth pinion, a 40-tooth gear, a 60 mm center distance and a 2:1 ratio](screenshots/gear-pair-350-en.png)
 
@@ -45,6 +45,6 @@ The drawings show geometry. Load capacity, manufacturing tolerances and suitabil
 
 ## Source and tests
 
-The app code on `main` matches the live site. Choose the tag that matches your download when building from source.
+The app code on `main` matches the live site. The Android package and live site followed the initial release. Use [the matching source revision](https://github.com/umt9/sw-involute-gear-calculator/tree/247e1c12eebe84ac9a18d91f266451495462f4a1) to build them.
 
-[v3.5.0 source](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.5.0) · [Preview 4 source](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.6.0-preview.4) · [Development and testing (Turkish)](DEVELOPMENT.md) · [Android build guide](android/README.md) · [MIT license](LICENSE)
+[v3.5.0 Windows and offline HTML source](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.5.0) · [Preview 4 source](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.6.0-preview.4) · [Development and testing (Turkish)](DEVELOPMENT.md) · [Android build guide](android/README.md) · [MIT license](LICENSE)

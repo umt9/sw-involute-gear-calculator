@@ -63,3 +63,11 @@ dotnet run --project tests/stress/StressChecks.csproj -c Release -- $cases
 ```
 
 Test ayrıca 80 aramada ilk 30 sonucu tam sıralamayla karşılaştırır, önizleme ve DXF konturlarının yönü ile çaplarını denetler. Performans değerleri makine yüküne göre değişir. Bellek ölçüsü işlem başına yönetilen bellek tahsisidir. Çizim örnekleri gerektiğinde üretilir. DXF, ekrandaki sadeleştirmeden bağımsız olarak yüksek çözünürlüklü dış profili kullanır.
+
+## Yayın kontrolü
+
+1. Kararlı sürüm için Windows x64 EXE, imzalı Android APK ve tek dosyalık HTML hazırlayın. Canlı sitenin önbellek sürümünü ve paket sürümlerini eşitleyin.
+2. Android imzasını önceki kararlı APK ile karşılaştırın, sürüm kodunu artırın ve uygulamayı kaldırmadan güncellemeyi sınayın. Emülatör ve fiziksel cihaz sonuçlarını ayrı yazın.
+3. Her paketi açın. 2 mm modül, 20° basınç açısı ve 20/40 diş ile bölüm çaplarının 40/80 mm, merkez mesafesinin 60 mm ve oranın 2:1 olduğunu doğrulayın. Önceki sürümden bir örnek kaydı içe ve dışa aktarın.
+4. Sürüm sayfasında üç paketin indirme bağlantılarını ve SHA-256 özetlerini kontrol edin. Türkçe ve İngilizce belgelerdeki sürüm bilgilerini aynı anda güncelleyin.
+5. Kararlı sürümde GitHub Pages yayınının tamamlanmasını bekleyin. Canlı sitede güncellemeyi, kayıtların korunduğunu ve çevrimdışı yeniden açılışı doğrulayın. Ön sürümlerde canlı siteyi değiştirmeyin.

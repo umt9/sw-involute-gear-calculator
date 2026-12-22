@@ -10,11 +10,11 @@ Dişli Atölyesi, dişli ölçülerini hesaplayıp sonuçları 2B çizim üzerin
 | --- | --- | --- |
 | Windows x64 | v3.5.0 · Kararlı | [EXE’yi indir](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.5.0/Disli-Atolyesi-Windows-x64.exe) |
 | Çevrimdışı web | v3.5.0 · Kararlı | [Tek HTML dosyasını indir](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.5.0/Disli-Atolyesi-Web.html) |
-| Kurulum yapmadan denemek için | v3.4.1 · Canlı site | [Tarayıcıda aç](https://umt9.github.io/sw-involute-gear-calculator/) |
-| Android 8.0 ve üzeri | v3.3.0 · Kararlı Android paketi | [APK’yı indir](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.3.0/Disli-Atolyesi-Android.apk) |
+| Kurulum yapmadan denemek için | v3.5.0 · Canlı site | [Tarayıcıda aç](https://umt9.github.io/sw-involute-gear-calculator/) |
+| Android 8.0 ve üzeri | v3.5.0 · Kararlı | [APK’yı indir](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.5.0/Disli-Atolyesi-Android.apk) |
 | Planet sistemini denemek için | v3.6.0 · Önizleme 4 | [Android test APK’sı](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.0-preview.4/Disli-Atolyesi-Android-360-Test.apk) · [Windows ve HTML dâhil tüm paketler](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.0-preview.4) |
 
-**Proje arama ve kopyalama için [v3.5.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.5.0) sürümünü indirin.** Canlı site bu özellikleri henüz içermiyor. Windows uygulaması kurulum gerektirmez ve dijital imzası yoktur. HTML dosyasını güncel Chrome veya Edge ile açın. Android test uygulaması kararlı sürümden ayrı kurulur.
+**[v3.5.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.5.0) tüm platformlarda kullanılabilir.** Tarayıcıda önceki sürüm açıksa uygulamanın tüm sekmelerini kapatıp siteyi yeniden açın. Windows uygulaması kurulum gerektirmez ve dijital imzası yoktur. HTML dosyasını güncel Chrome veya Edge ile açın. Android test uygulaması kararlı sürümden ayrı kurulur.
 
 ![v3.5.0 web sürümünde 20 ve 40 dişli iki çark, 60 mm merkez mesafesi ve 2:1 oran](screenshots/gear-pair-350-tr.png)
 
@@ -45,6 +45,6 @@ Pinyon iki tur döndüğünde çark ters yönde bir tur döner. **Ölçüden Tan
 
 ## Kaynak kodu ve testler
 
-`main` dalındaki uygulama kodu canlı siteyle aynı sürümdedir. İndirdiğiniz paketin kaynak kodu için ilgili etiketi seçin.
+`main` dalındaki uygulama kodu canlı siteyle aynı sürümdedir. Android paketi ve canlı site sonradan eklendiği için [bu iki sürümün kaynak koduna](https://github.com/umt9/sw-involute-gear-calculator/tree/247e1c12eebe84ac9a18d91f266451495462f4a1) ayrı bir bağlantıdan ulaşabilirsiniz.
 
-[v3.5.0 kaynak kodu](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.5.0) · [Önizleme 4 kaynak kodu](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.6.0-preview.4) · [Geliştirme ve testler](DEVELOPMENT.md) · [Android](android/README.md) · [MIT lisansı](LICENSE)
+[v3.5.0 Windows ve HTML kaynak kodu](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.5.0) · [Önizleme 4 kaynak kodu](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.6.0-preview.4) · [Geliştirme ve testler](DEVELOPMENT.md) · [Android](android/README.md) · [MIT lisansı](LICENSE)
