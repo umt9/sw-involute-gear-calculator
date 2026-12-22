@@ -1,7 +1,11 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using GearCalculator;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 // Exercise the compiled WPF controls in memory. No window or file picker is shown.
@@ -29,6 +33,53 @@ internal static class Program
     {
         Require(button.IsEnabled, "Disabled button: " + button.Name);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    private static void ChromeSmoke()
+    {
+        var window = new MainWindow { ShowActivated = false, Width = 640, Height = 550 };
+        window.Show();
+        var hwnd = new WindowInteropHelper(window).Handle;
+        void Settle() => window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        IntPtr ScreenParam(FrameworkElement reference, Point point)
+        {
+            var screen = reference.PointToScreen(point);
+            return new IntPtr(unchecked((int)((ushort)screen.X | ((uint)(ushort)screen.Y << 16))));
+        }
+        int Hit(FrameworkElement element, Point point) => SendMessageW(hwnd, 0x84, IntPtr.Zero, ScreenParam(element, point)).ToInt32();
+        Point Center(FrameworkElement element) => new(element.ActualWidth / 2, element.ActualHeight / 2);
+
+        Require(Hit(window.TitleBar, new Point(169, 25)) == 2, "The title bar is not a native caption target.");
+        Require(Hit(window.TitleBar, new Point(2, 25)) == 10, "The title bar broke the left resize target.");
+        Require(Hit(window.btnProjects, Center(window.btnProjects)) == 1, "Projects is not a clickable client target.");
+        Require(Hit(window.btnSettings, Center(window.btnSettings)) == 1, "Settings is not a clickable client target.");
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            Require(Hit(window.btnMaximize, Center(window.btnMaximize)) == 9, "Snap Layouts did not get the native MAXBUTTON target.");
+
+        Click(window.btnSettings);
+        Require(window.SettingsMenu.IsOpen && window.settingsVersion.Text == "Sürüm 3.6.0", "The settings view did not show the release version.");
+        window.SettingsMenu.IsOpen = false;
+        Click(window.btnMaximize);
+        Settle();
+        Require(window.WindowState == WindowState.Maximized && AutomationProperties.GetName(window.btnMaximize) == "Önceki boyuta dön", "Caption maximize or restore name failed.");
+        Click(window.btnMaximize);
+        Settle();
+        Require(window.WindowState == WindowState.Normal, "Caption restore failed.");
+        _ = SendMessageW(hwnd, 0xA3, new IntPtr(2), ScreenParam(window.TitleBar, new Point(169, 25)));
+        Settle();
+        Require(window.WindowState == WindowState.Maximized, "Native title bar double-click did not maximize.");
+        Click(window.btnMinimize);
+        Settle();
+        Require(window.WindowState == WindowState.Minimized, "Caption minimize failed.");
+        bool closed = false;
+        window.Closed += (_, _) => closed = true;
+        Click(window.btnClose);
+        Settle();
+        Require(closed, "Caption close failed.");
+        Console.WriteLine("PASS native caption hit testing, resize target, active app controls, stable version, maximize/restore, double-click, minimize and close.");
     }
 
     private static void LibrarySafety()
@@ -142,7 +193,12 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        var app = new App();
+        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if (args.Contains("--verify-chrome"))
+        {
+            Require(args.Contains("--portable"), "The visible window check requires an isolated portable copy.");
+            ChromeSmoke();
+        }
         LibrarySafety();
         var window = new MainWindow();
         var workshop = (WorkshopControl)window.FindName("WorkshopPane");
@@ -179,14 +235,14 @@ internal static class Program
         if (Environment.GetEnvironmentVariable("GEAR_RENDER") is { } screens)
         {
             Directory.CreateDirectory(screens);
-            void Render(string name)
+            void Render(string name, int width = 1390, int height = 880)
             {
                 var element=(FrameworkElement)window.Content;
-                var size=new Size(1390,880);
+                var size=new Size(width,height);
                 element.Measure(size);
                 element.Arrange(new Rect(size));
                 element.UpdateLayout();
-                var image=new System.Windows.Media.Imaging.RenderTargetBitmap(1390,880,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                var image=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
                 image.Render(element);
                 var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
                 encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
@@ -194,8 +250,17 @@ internal static class Program
                 encoder.Save(file);
             }
             Render("native-single");
+            Render("native-single-narrow", 430, 660);
+            Require(window.projectsTitle.Visibility == Visibility.Collapsed && window.settingsTitle.Visibility == Visibility.Collapsed &&
+                window.SinglePane.VerticalScrollBarVisibility == ScrollBarVisibility.Auto && Grid.GetRow(window.SingleResultsPanel) == 2,
+                "Narrow caption controls or single gear layout failed.");
             Click(window.btnWorkshopTab);
+            Render("native-workshop-narrow", 430, 660);
+            var workshopContent = (Grid)workshop.PlanTab.Content;
+            Require(Grid.GetRow(workshopContent.Children[1]) == 1, "Workshop results did not move below inputs on a narrow window.");
             Render("native-workshop");
+            Require(window.projectsTitle.Visibility == Visibility.Visible && Grid.GetColumn(workshopContent.Children[1]) == 2,
+                "Full-width caption or workshop layout failed after resizing.");
             Click(window.btnTheme);
             Render("native-light");
             Click(window.btnTheme);
@@ -285,7 +350,7 @@ internal static class Program
         workshop.CompareCurrentGear(new GearInput(GearType.Spur, 2, 20));
         Require(Enabled("CurrentSave") && Field<DataGrid>("CompareGrid").Items.Count > 0, "Comparison unavailable.");
         Require(Field<TextBlock>("JobAName").Text.Contains("z=20"), "Snapshot not identified.");
-        foreach (string folder in args)
+        foreach (string folder in args.Where(path => path is not ("--verify-chrome" or "--portable")))
         {
             workshop.LoadJob(System.IO.Path.Combine(folder, "pair-0.gearjob"), true);
             workshop.LoadJob(System.IO.Path.Combine(folder, "measurement.gearjob"), false);

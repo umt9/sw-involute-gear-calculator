@@ -94,8 +94,9 @@ public partial class MainWindow
     private void HighlightPage(string page)
     {
         if (MechanismPane.Visibility != Visibility.Visible) return;
-        SetTabStyle(btnMechanisms, page != "measure");
+        SetTabStyle(btnMechanisms, page is "pair" or "planet");
         SetTabStyle(btnMeasure, page == "measure");
+        SetTabStyle(btnWorkshopTab, page == "rpm");
         SetTabStyle(btnPair, page == "pair");
         SetTabStyle(btnPlanet, page == "planet");
     }
@@ -112,7 +113,6 @@ public partial class MainWindow
         SinglePane.Visibility = WorkshopPane.Visibility = Visibility.Collapsed;
         MechanismPane.Visibility = Visibility.Visible;
         SetTabStyle(btnSingleTab, false);
-        SetTabStyle(btnWorkshopTab, false);
         StopRotation();
         MechanismMenu.IsOpen = false;
         HighlightPage(requestedPage);
@@ -174,7 +174,7 @@ public partial class MainWindow
             core.WebMessageReceived += (_, e) =>
             {
                 if (e.Source.StartsWith(origin, StringComparison.Ordinal) &&
-                    e.TryGetWebMessageAsString() is string page && page is "pair" or "measure" or "planet")
+                    e.TryGetWebMessageAsString() is string page && page is "pair" or "measure" or "planet" or "rpm")
                     HighlightPage(page);
             };
             core.Navigate(origin + "index.html#" + requestedPage);

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
@@ -27,12 +26,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         InstallInputBounds();
-        SourceInitialized += (_, _) => MatchTitleBar();
+        SourceInitialized += (_, _) => InitializeTitleBar();
+        StateChanged += (_, _) => UpdateMaximizeLabel();
         ApplyTheme();
         foreach (TextBox input in new[] { txtModule, txtTeeth, txtPressure, txtWidth, txtHelixAngle,
                      txtBevel, txtBore, txtKeyWidth, txtKeyDepth, txtPipeDia, txtShift, txtBacklash })
             input.TextChanged += Input_Changed;
         WorkshopPane.ImportRequested += ImportGear;
+        WorkshopPane.OpenSpeedCalculator.Click += WebTab_Click;
         initializing = false;
         ApplyLanguage();
         UpdateGearFields();
@@ -56,17 +57,6 @@ public partial class MainWindow : Window
         ApplyTheme();
         SyncMechanismTheme();
         RenderPreview();
-    }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
-    private void MatchTitleBar()
-    {
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero || !OperatingSystem.IsWindowsVersionAtLeast(10,0,17763)) return;
-        int dark = isLightTheme ? 0 : 1;
-        _ = DwmSetWindowAttribute(hwnd, OperatingSystem.IsWindowsVersionAtLeast(10,0,18985) ? 20 : 19, ref dark, sizeof(int));
     }
 
     private void ApplyTheme()
@@ -225,8 +215,7 @@ public partial class MainWindow : Window
         btnPlanet.Content = T("Planet Sistemi", "Planetary gears");
         btnPair.Content = T("Dişli Çifti", "Gear pair");
         btnMeasure.Content = T("Ölçüden Tanı", "Identify gear");
-        btnSettings.Content = T("⚙ Ayarlar", "⚙ Settings");
-        projectsTitle.Text = T("Projelerim", "My projects");
+        UpdateTitleBarLanguage();
         UpdatePlayLabel();
         panelShift.Header = T("İleri ayarlar", "Advanced settings");
         btnSingleTab.Content = T("Tek Dişli", "Single Gear");
@@ -278,10 +267,6 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(btnZoomIn, T("Yakınlaştır", "Zoom in"));
         AutomationProperties.SetName(btnZoomOut, T("Uzaklaştır", "Zoom out"));
         lblResultsTitle.Text = T("Ölçüler", "Dimensions");
-        lblEquations.Text = T("Gelişmiş · SOLIDWORKS", "Advanced · SOLIDWORKS");
-        btnCopyX.Content = T("X kopyala", "Copy X");
-        btnCopyY.Content = T("Y kopyala", "Copy Y");
-        btnCopyAll.Content = T("Tümünü kopyala", "Copy all");
         btnExport.Content = T("DXF dışa aktar", "Export DXF");
         btnCompare.Content = T("Atölyede karşılaştır", "Compare in workshop");
         lblValidation.Text = "";
@@ -373,20 +358,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string EquationBody(string equation)
-    {
-        int separator = equation.IndexOf('=');
-        return separator < 0 ? equation : equation[(separator + 1)..].Trim();
-    }
-
-    private string EquationRange(double? value) => value?.ToString("0.##########", CultureInfo.InvariantCulture) ?? "—";
-
     private void UpdateResult()
     {
         var gear = previewGear;
         bool available = gear != null;
-        bool hasCurve = available && gear!.Type != GearType.Bevel;
-        btnCopyX.IsEnabled = btnCopyY.IsEnabled = btnCopyAll.IsEnabled = hasCurve;
         btnZoomIn.IsEnabled = btnZoomOut.IsEnabled = btnZoomFit.IsEnabled = available;
         btnPlay.IsEnabled = available;
         if (!available) StopRotation();
@@ -394,19 +369,10 @@ public partial class MainWindow : Window
         btnCompare.IsEnabled = available;
         btnExport.IsEnabled = gear?.SpurProfile != null;
         lblActionStatus.Text = "";
-        txtEquationX.Text = hasCurve ? EquationBody(gear!.SwEquationX) : "";
-        txtEquationY.Text = hasCurve ? EquationBody(gear!.SwEquationY) : "";
-        txtRange.Text = hasCurve ? $"t1 = {EquationRange(gear!.T1)}\nt2 = {EquationRange(gear.T2)}" : "";
-        lblRangeHelp.Text = gear?.SpurProfile is { } profile
-            ? T($"Tek yanak, dönüşsüz denklem. Alt yanağı {EquationRange(profile.LowerFlankBaseAngle)} radyan döndürün, üst yanak için sonucu X eksenine göre aynalayın.",
-                $"Single unrotated flank. Rotate by {EquationRange(profile.LowerFlankBaseAngle)} radians for the lower flank, then mirror across X for the upper flank.")
-            : available ? gear!.Type == GearType.Bevel
-                ? T("Ölçüler konik dişlinin büyük ucuna aittir.", "Dimensions apply at the large end of the bevel gear.")
-                : T("Alın düzleminde tek yanak referansı. Bu tip için eğri aralığı hesaplanmıyor.",
-                    "Single flank reference in the transverse plane. A curve range is unavailable for this type.")
-                : "";
-        lblGeometryNote.Text = gear?.UndercutRisk == true
-            ? T("Teorik diş dibi oyulması riski var.", "Theoretical undercut risk.") : "";
+        lblBevelScope.Text = T("Ölçüler konik dişlinin büyük ucuna aittir.", "Dimensions apply at the large end of the bevel gear.");
+        lblBevelScope.Visibility = gear?.Type == GearType.Bevel ? Visibility.Visible : Visibility.Collapsed;
+        lblGeometryNote.Text = T("Teorik diş dibi oyulması riski var.", "Theoretical undercut risk.");
+        lblGeometryNote.Visibility = gear?.UndercutRisk == true ? Visibility.Visible : Visibility.Collapsed;
         lblDxfScope.Text = gear?.SpurProfile != null
             ? T("DXF dış hattı içerir. Mil deliği, kama yuvası ve kesici takımın diş dibi radyüsü kapsam dışıdır.",
                 "DXF contains the outer outline. The bore, keyway and cutter-generated root fillet are excluded.") : "";
@@ -446,26 +412,6 @@ public partial class MainWindow : Window
             txtTechData.Text = string.Join("\n", measures);
         }
         RenderPreview();
-    }
-
-    private void Copy_Click(object sender, RoutedEventArgs e)
-    {
-        if (previewGear is null) return;
-        var text = (sender as Button)?.Tag switch
-        {
-            "X" => txtEquationX.Text,
-            "Y" => txtEquationY.Text,
-            _ => $"X(t) = {txtEquationX.Text}\nY(t) = {txtEquationY.Text}\n{txtRange.Text}"
-        };
-        try
-        {
-            Clipboard.SetText(text);
-            lblActionStatus.Text = T("Panoya kopyalandı.", "Copied to clipboard.");
-        }
-        catch (ExternalException)
-        {
-            lblActionStatus.Text = T("Panoya erişilemedi.", "The clipboard is unavailable.");
-        }
     }
 
     private void Export_Click(object sender, RoutedEventArgs e)

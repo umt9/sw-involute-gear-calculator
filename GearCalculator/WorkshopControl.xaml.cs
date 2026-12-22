@@ -14,6 +14,7 @@ public partial class WorkshopControl : UserControl
 
     private bool _isTurkish = true;
     private bool _ready;
+    private bool _compactLayout;
     private MeasureRequest? _measurement;
     private PlanRequest? _plan;
     private List<PairCandidate> _pairs = [];
@@ -52,8 +53,27 @@ public partial class WorkshopControl : UserControl
             input.TextChanged += (_, _) => ClearPlan();
         PinionRight.Checked += (_, _) => ClearPlan();
         PinionRight.Unchecked += (_, _) => ClearPlan();
+        SizeChanged += WorkshopSizeChanged;
         _ready = true;
         RefreshLanguage();
+    }
+
+    private void WorkshopSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool compact = e.NewSize.Width < 600;
+        if (compact == _compactLayout) return;
+        _compactLayout = compact;
+
+        foreach (var tab in new[] { MeasureTab, PlanTab, CompareTab })
+        {
+            var layout = (Grid)tab.Content;
+            layout.ColumnDefinitions[0].Width = compact ? new GridLength(1, GridUnitType.Star) : new GridLength(290);
+            layout.ColumnDefinitions[1].Width = new GridLength(compact ? 0 : 12);
+            layout.ColumnDefinitions[2].Width = compact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            layout.RowDefinitions[1].Height = compact ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            Grid.SetRow(layout.Children[1], compact ? 1 : 0);
+            Grid.SetColumn(layout.Children[1], compact ? 0 : 2);
+        }
     }
 
     private void ClearPlan()
@@ -535,6 +555,7 @@ public partial class WorkshopControl : UserControl
         PlanAdjustments.Header = L("İleri ayarlar · x₁ pinyon profil kaydırmasıdır", "Advanced · x₁ is the pinion profile shift");
         ShelfSave.Content = L("Projeye kaydet", "Save project");
         ManageProjects.Content = L("Kayıtları yönet", "Manage records");
+        OpenSpeedCalculator.Content = L("Devir Hesaplayıcı", "Speed Calculator");
         ShelfA.Content = L("A’ya aç", "Open A");
         ShelfB.Content = L("B’ye aç", "Open B");
         ShelfTitle.ToolTip = L("Proje adı", "Project name");

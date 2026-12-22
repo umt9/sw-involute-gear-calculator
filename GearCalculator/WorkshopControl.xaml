@@ -102,12 +102,14 @@
             <Button x:Name="ShelfA" Content="A"/>
             <Button x:Name="ShelfB" Content="B"/>
             <Button x:Name="ManageProjects" Content="Projelerim"/>
+            <Button x:Name="OpenSpeedCalculator" Tag="rpm" Content="Devir Hesaplayıcı"/>
             <TextBlock x:Name="ShelfStatus" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
         </WrapPanel>
     <TabControl x:Name="WorkshopTabs" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="10">
         <TabItem x:Name="MeasureTab" Header="Ölçüden Tanı">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/></Grid.RowDefinitions>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <Border Style="{StaticResource WorkshopCard}">
                         <StackPanel>
@@ -138,6 +140,7 @@
         <TabItem x:Name="PlanTab" Header="Çift Seç">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/></Grid.RowDefinitions>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <Border Style="{StaticResource WorkshopCard}">
                         <StackPanel>
@@ -192,6 +195,8 @@
         <TabItem x:Name="CompareTab" Header="Kayıtları Karşılaştır">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/></Grid.RowDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <Border Grid.Column="0" Style="{StaticResource WorkshopCard}">
                     <StackPanel>
                         <TextBlock Style="{StaticResource WorkshopTitle}" Tag="CompareTitle"/>
@@ -210,6 +215,7 @@
                         <TextBlock x:Name="CompareError" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
+                </ScrollViewer>
                 <Border Grid.Column="2" Style="{StaticResource WorkshopCard}">
                     <DockPanel>
                         <TextBlock Tag="CompareResults" DockPanel.Dock="Top" Style="{StaticResource WorkshopTitle}"/>

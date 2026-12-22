@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace GearCalculator;
@@ -39,8 +38,6 @@ public class GearData
     public double? T2 { get; init; }
     public bool UndercutRisk { get; init; }
     public SpurProfile? SpurProfile { get; init; }
-    public string SwEquationX { get; init; } = "";
-    public string SwEquationY { get; init; } = "";
 }
 
 public static class GearEngine
@@ -100,7 +97,6 @@ public static class GearEngine
             ? SpurProfile.Create(input.Teeth, input.Module, pitch / 2, baseDiameter / 2, root / 2, tip / 2, thickness)
             : null;
 
-        string radius = (baseDiameter / 2).ToString("G17", CultureInfo.InvariantCulture);
         return new GearData
         {
             Type = input.Type,
@@ -128,9 +124,7 @@ public static class GearEngine
             SpurProfile = profile,
             // At 30° and 8 teeth the mathematical limit is exactly met.
             UndercutRisk = profile != null && input.Teeth * Math.Pow(Math.Sin(input.PressureAngle * Math.PI / 180), 2)
-                < UndercutThreshold - 2 * input.ProfileShift,
-            SwEquationX = $"X(t) = {radius} * (cos(t) + t * sin(t))",
-            SwEquationY = $"Y(t) = {radius} * (sin(t) - t * cos(t))"
+                < UndercutThreshold - 2 * input.ProfileShift
         };
     }
 
