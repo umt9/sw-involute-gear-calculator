@@ -1,7 +1,7 @@
 (() => {
   const root = document.documentElement;
   try {
-    if (window.localStorage.getItem("gear-language") === "en") root.lang = "en";
+    if (!window.chrome?.webview && window.localStorage.getItem("gear-language") === "en") root.lang = "en";
   } catch { /* Turkish remains the default. */ }
   const preferenceQuery = typeof window.matchMedia === "function"
     ? window.matchMedia("(prefers-color-scheme: dark)") : { matches: false };

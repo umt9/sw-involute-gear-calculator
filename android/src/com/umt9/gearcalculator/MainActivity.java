@@ -166,6 +166,7 @@ public final class MainActivity extends Activity {
                     mimeType = "text/css";
                     break;
                 case "/app.js":
+                case "/shell.js":
                 case "/theme.js":
                     file = uri.getPath().substring(1);
                     mimeType = "text/javascript";

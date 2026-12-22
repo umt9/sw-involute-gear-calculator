@@ -40,7 +40,7 @@ $dex = Join-Path $buildRoot 'dex'
 New-Item -ItemType Directory -Path $assets, $generated, $classes, $dex -Force | Out-Null
 
 $web = Join-Path (Split-Path -Parent $PSScriptRoot) 'docs'
-foreach ($name in 'index.html', 'style.css', 'app.js', 'theme.js') {
+foreach ($name in 'index.html', 'style.css', 'app.js', 'shell.js', 'theme.js') {
     Copy-Item -LiteralPath (Join-Path $web $name) -Destination $assets
 }
 

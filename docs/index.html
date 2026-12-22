@@ -11,21 +11,31 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
+  <script src="shell.js" defer></script>
 </head>
 <body>
   <header class="site-header">
     <div class="shell masthead">
-      <a class="brand" href="./" aria-label="Dişli Atölyesi ana sayfa">
+      <a class="brand" href="#pair" aria-label="Dişli Atölyesi ana sayfa">
         <span class="brand-mark" aria-hidden="true">D</span>
         <span>Dişli Atölyesi</span>
       </a>
       <div class="header-actions">
-        <button id="language" type="button" lang="en" aria-label="English">EN</button>
+        <button id="my-projects" class="export-button" type="button" aria-label="Projelerim">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 20V4h7l3 3h10v13zM2 10h20"/></svg>
+          <span>Projelerim</span>
+        </button>
+        <details id="settings">
+          <summary aria-label="Ayarlar"><span aria-hidden="true">⚙</span> <span data-en="Settings">Ayarlar</span></summary>
+          <div class="panel">
+          <button id="language" type="button" lang="en" aria-label="English">EN</button>
         <label class="theme-control">
           <input id="theme-toggle" type="checkbox" role="switch" autocomplete="off">
           <span>Koyu tema</span>
         </label>
-        <a class="source-link" href="https://github.com/umt9/sw-involute-gear-calculator">GitHub deposu <span aria-hidden="true">↗</span></a>
+          <a class="source-link" href="https://github.com/umt9/sw-involute-gear-calculator">GitHub deposu <span aria-hidden="true">↗</span></a>
+          </div>
+        </details>
       </div>
     </div>
   </header>
@@ -38,9 +48,16 @@
     </aside>
     <div class="workspace-tools">
     <nav class="tool-nav" aria-label="Atölye araçları">
-      <a href="#pair" aria-current="page">Dişli Çifti</a>
+      <details class="mechanisms">
+        <summary>Mekanizmalar</summary>
+        <div>
+          <a href="#single" data-en="Single gear">Tek Dişli</a>
+          <a href="#pair" aria-current="page">Dişli Çifti</a>
+          <a href="#planet">Planet Sistemi</a>
+        </div>
+      </details>
       <a href="#measure">Ölçüden Tanı</a>
-      <a href="#planet">Planet Sistemi</a>
+      <a href="#workshop" data-en="Workshop tools">Atölye Araçları</a>
     </nav>
     <div class="project-bar panel">
       <details id="projects">
@@ -69,6 +86,39 @@
       <span id="draft-message" role="alert"></span>
       <button id="draft-backup" class="export-button" type="button">Taslağı .gearjob olarak indir</button>
     </aside>
+    <section id="single" class="tool-page" hidden aria-labelledby="single-title">
+      <div class="workbench">
+        <section class="panel input-panel">
+          <h2 id="single-title" data-en="Single spur gear">Tek Dişli · Düz dişli</h2>
+          <div class="fields">
+            <label for="single-module">Modül<span class="control"><input id="single-module" type="text" inputmode="decimal" value="2" data-min="0.000001" data-max="10000"><span>mm</span></span></label>
+            <label for="single-teeth">Diş sayısı<span class="control"><input id="single-teeth" type="text" inputmode="numeric" value="20" data-integer data-min="3" data-max="2000"></span></label>
+            <label for="single-angle">Basınç açısı<span class="control"><input id="single-angle" type="text" inputmode="decimal" value="20" data-min="0" data-max="45" data-exclusive-min data-exclusive-max><span>°</span></span></label>
+          </div>
+          <p id="single-note" role="status"></p>
+          <dl class="single-results"></dl>
+          <p class="basis" data-en="Temporary preview. No project is changed.">Geçici önizleme. Projeleriniz değişmez.</p>
+        </section>
+        <section class="panel drawing-panel">
+          <div class="drawing-header">
+            <h2>Önizleme</h2>
+            <button type="button" id="single-play" class="export-button">▶ Oynat</button>
+          </div>
+          <div class="drawing">
+            <svg id="single-diagram" role="img" aria-labelledby="single-title" viewBox="-150 -150 300 300"></svg>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="workshop" class="tool-page panel input-panel" hidden aria-labelledby="compare-title">
+      <h2 id="compare-title" data-en="Compare two gear pairs">İki dişli çiftini karşılaştır</h2>
+      <p class="basis" data-en="Select two .gearjob files. Your draft stays unchanged.">İki .gearjob dosyası seçin. Açık taslağınız değişmez.</p>
+      <div class="compare-jobs">
+        <label>A<input type="file" accept=".gearjob,application/octet-stream,application/json"></label>
+        <label>B<input type="file" accept=".gearjob,application/octet-stream,application/json"></label>
+      </div>
+      <div id="compare-output" role="status"></div>
+    </section>
     <section id="planet" class="tool-page" hidden aria-labelledby="planet-title"></section>
     <section id="pair" class="tool-page" aria-labelledby="pair-heading">
     <div class="intro">
@@ -94,7 +144,8 @@
             </label>
           </div>
           <details class="adjustments">
-            <summary>Profil kaydırma ve diş boşluğu</summary>
+            <summary>İleri ayarlar</summary>
+            <p class="basis">x₁ pinyon profil kaydırmasıdır.</p>
             <p class="basis">Merkez mesafesi sabit kalır. Çarkta ters kaydırma uygulanır. Toplam çevresel boşluk iki dişliye eşit dağıtılır.</p>
             <div class="fields">
               <label for="shift">Pinyon x₁<span class="control"><input id="shift" type="text" value="0" required></span></label>
@@ -116,7 +167,7 @@
       <section class="panel drawing-panel" aria-labelledby="drawing-title">
         <div class="drawing-header">
           <h2 id="drawing-title">Önizleme</h2>
-          <span>Ölçek temsili</span>
+          <button type="button" id="pair-play" class="export-button">▶ Oynat</button>
         </div>
         <div class="drawing">
           <svg id="gear-diagram" viewBox="0 0 600 320" role="img" aria-labelledby="diagram-title" aria-describedby="diagram-note">
@@ -178,6 +229,7 @@
       <div class="workbench">
         <section class="panel input-panel" aria-labelledby="measure-input-title">
           <h2 id="measure-input-title">Dişli ölçüleri</h2>
+          <p class="basis">Tahmin · Standart, profil kaydırmasız dış düz dişli.</p>
           <form id="measure-form" novalidate>
             <div class="fields">
               <label for="measured-diameter">Dış çap <span class="control"><input id="measured-diameter" type="text" inputmode="decimal" value="44" required><span>mm</span></span></label>

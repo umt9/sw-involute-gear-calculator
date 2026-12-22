@@ -130,6 +130,7 @@ public partial class MainWindow
     {
         if (!pending || current == null) return;
         pending = false;
+        if (txtTeeth.Text.Length>0 && !GearNumbers.TryReadTeeth(txtTeeth.Text,GearEngine.MaximumGearTeeth,out _)) return;
         var next = Capture();
         if (next.Type == current.Type && next.Values.SequenceEqual(current.Values)) return;
         past.Add(current);
@@ -350,6 +351,11 @@ public partial class MainWindow
         {
             DraftStatus.Text = T("Benzersiz bir proje adı girin.", "Enter a unique project name.");
             ProjectName.Focus();
+            return false;
+        }
+        if (!GearNumbers.TryReadTeeth(txtTeeth.Text,GearEngine.MaximumGearTeeth,out _))
+        {
+            DraftStatus.Text = T("Diş sayısı 3–2000 arasında tam sayı olmalı.", "Enter 3–2000 whole teeth.");
             return false;
         }
         var state = Capture();

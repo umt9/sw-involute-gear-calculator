@@ -37,6 +37,7 @@
             <Setter Property="Margin" Value="0,0,0,5"/>
         </Style>
         <Style TargetType="Button">
+            <Setter Property="Template" Value="{DynamicResource WorkshopButtonTemplate}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
@@ -97,7 +98,7 @@
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBox x:Name="ShelfTitle" Width="150" AutomationProperties.Name="Project name"/>
             <Button x:Name="ShelfSave" Content="Kaydet"/>
-            <ComboBox x:Name="ShelfList" Width="190" DisplayMemberPath="Title" AutomationProperties.Name="Projects"/>
+            <ComboBox Style="{DynamicResource ThemedComboBoxStyle}" ItemContainerStyle="{DynamicResource ThemedComboBoxItemStyle}" x:Name="ShelfList" Width="190" DisplayMemberPath="Title" AutomationProperties.Name="Projects"/>
             <Button x:Name="ShelfA" Content="A"/>
             <Button x:Name="ShelfB" Content="B"/>
             <Button x:Name="ManageProjects" Content="Projelerim"/>
@@ -145,10 +146,12 @@
                             <ComboBox x:Name="PlanKind" SelectedIndex="0" SelectionChanged="PlanKindChanged"
                                       Style="{DynamicResource ThemedComboBoxStyle}" ItemContainerStyle="{DynamicResource ThemedComboBoxItemStyle}"/>
                             <TextBlock x:Name="PlanHint" Style="{StaticResource WorkshopHint}" Margin="0,6,0,5"/>
-                            <UniformGrid x:Name="PlanAdjustments" Columns="2">
+                            <Expander x:Name="PlanAdjustments" Foreground="{DynamicResource TextBrush}">
+                            <UniformGrid Columns="2">
                                 <StackPanel Margin="0,0,6,0"><Label Tag="Shift" Target="{Binding ElementName=PlanShift}"/><TextBox x:Name="PlanShift" Text="0"/></StackPanel>
                                 <StackPanel><Label Tag="Backlash" Target="{Binding ElementName=PlanBacklash}"/><TextBox x:Name="PlanBacklash" Text="0"/></StackPanel>
                             </UniformGrid>
+                            </Expander>
                             <UniformGrid Columns="2">
                                 <StackPanel Margin="0,0,6,0"><Label x:Name="ModuleLabel" Tag="Module" Target="{Binding ElementName=PlanModule}"/><TextBox x:Name="PlanModule" Text="2"/></StackPanel>
                                 <StackPanel><Label Tag="PressureAngle" Target="{Binding ElementName=PlanAngle}"/><TextBox x:Name="PlanAngle" Text="20"/></StackPanel>

@@ -26,6 +26,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InstallInputBounds();
+        SourceInitialized += (_, _) => MatchTitleBar();
         ApplyTheme();
         foreach (TextBox input in new[] { txtModule, txtTeeth, txtPressure, txtWidth, txtHelixAngle,
                      txtBevel, txtBore, txtKeyWidth, txtKeyDepth, txtPipeDia, txtShift, txtBacklash })
@@ -35,6 +37,9 @@ public partial class MainWindow : Window
         ApplyLanguage();
         UpdateGearFields();
         OpenWorkshop(false);
+        EnableRotation();
+        Loaded += (_, _) => ShowMechanisms();
+        Closed += (_, _) => mechanismView?.Dispose();
         Loaded += (_, _) => StartDrafts(System.IO.Path.Combine(
             Environment.GetCommandLineArgs().Skip(1).Contains("--portable")
                 ? AppContext.BaseDirectory
@@ -49,11 +54,24 @@ public partial class MainWindow : Window
     {
         isLightTheme = !isLightTheme;
         ApplyTheme();
+        SyncMechanismTheme();
         RenderPreview();
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private void MatchTitleBar()
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || !OperatingSystem.IsWindowsVersionAtLeast(10,0,17763)) return;
+        int dark = isLightTheme ? 0 : 1;
+        _ = DwmSetWindowAttribute(hwnd, OperatingSystem.IsWindowsVersionAtLeast(10,0,18985) ? 20 : 19, ref dark, sizeof(int));
     }
 
     private void ApplyTheme()
     {
+        MatchTitleBar();
         Theme("WindowBrush", "#EEF1F4", "#202327");
         Theme("PanelBrush", "#FFFFFF", "#292D32");
         Theme("DraftBrush", "#F4F7FA", "#1B1F24");
@@ -83,10 +101,24 @@ public partial class MainWindow : Window
         ? T("Koyu tema", "Dark theme") : T("Açık tema", "Light theme");
 
     private void SingleTab_Click(object sender, RoutedEventArgs e) => OpenWorkshop(false);
-    private void WorkshopTab_Click(object sender, RoutedEventArgs e) => OpenWorkshop(true);
+    private void WorkshopTab_Click(object sender, RoutedEventArgs e)
+    {
+        OpenWorkshop(true);
+        if (WorkshopPane.WorkshopTabs.SelectedItem == null || WorkshopPane.WorkshopTabs.SelectedItem == WorkshopPane.MeasureTab)
+            WorkshopPane.WorkshopTabs.SelectedItem = WorkshopPane.PlanTab;
+    }
 
     private void OpenWorkshop(bool open)
     {
+        MechanismPane.Visibility = Visibility.Collapsed;
+        MechanismMenu.IsOpen = false;
+        if (mechanismView?.CoreWebView2 is { } core)
+            _ = core.ExecuteScriptAsync("window.dispatchEvent(new Event('hostpause'))");
+        SetTabStyle(btnMechanisms, !open);
+        SetTabStyle(btnPair, false);
+        SetTabStyle(btnPlanet, false);
+        SetTabStyle(btnMeasure, false);
+        if (open) StopRotation();
         SinglePane.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         WorkshopPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         SetTabStyle(btnSingleTab, !open);
@@ -170,11 +202,33 @@ public partial class MainWindow : Window
 
     private void cmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!initializing) ApplyLanguage();
+        if (initializing) return;
+        if (mechanismView?.CoreWebView2 is { } core)
+        {
+            if (MessageBox.Show(this, T("Dil değişirse mekanizma ekranı yeniden yüklenir ve kaydedilmemiş girdiler kaybolabilir. Devam edilsin mi?",
+                "Changing language reloads the mechanisms view and can discard unsaved inputs. Continue?"),
+                "Dişli Atölyesi", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            {
+                initializing = true;
+                cmbLanguage.SelectedIndex = IsTurkish ? 0 : 1;
+                initializing = false;
+                return;
+            }
+            core.Reload();
+        }
+        ApplyLanguage();
     }
 
     private void ApplyLanguage()
     {
+        btnMechanisms.Content = T("Mekanizmalar ▾", "Mechanisms ▾");
+        btnPlanet.Content = T("Planet Sistemi", "Planetary gears");
+        btnPair.Content = T("Dişli Çifti", "Gear pair");
+        btnMeasure.Content = T("Ölçüden Tanı", "Identify gear");
+        btnSettings.Content = T("⚙ Ayarlar", "⚙ Settings");
+        projectsTitle.Text = T("Projelerim", "My projects");
+        UpdatePlayLabel();
+        panelShift.Header = T("İleri ayarlar", "Advanced settings");
         btnSingleTab.Content = T("Tek Dişli", "Single Gear");
         btnWorkshopTab.Content = T("Atölye Araçları", "Workshop Tools");
         lblMainTitle.Text = T("Dişli girdileri", "Gear inputs");
@@ -204,7 +258,7 @@ public partial class MainWindow : Window
         btnClear.Content = T("Temizle", "Clear");
         UndoDraft.Content = T("Geri al", "Undo");
         RedoDraft.Content = T("Yinele", "Redo");
-        ProjectShelf.Header = T("Projelerim", "My projects");
+        ProjectShelf.Header = T("Kayıtlı projeler", "Saved projects");
         ProjectLabel.Text = T("Proje adı", "Project name");
         SaveSnapshot.Content = T("Yeni kayıt", "Save new");
         OpenSnapshot.Content = T("Aç", "Open");
@@ -256,6 +310,7 @@ public partial class MainWindow : Window
         txtShift.Text = txtBacklash.Text = "0";
         txtBevel.Text = "45";
         zoom = 1;
+        lastDrawing = null;
         previewGear = null;
         previewInput = null;
         lblValidation.Text = "";
@@ -291,7 +346,7 @@ public partial class MainWindow : Window
                 ProfileShift: type == GearType.Spur ? ReadNumber(txtShift, lblShift.Text) : 0,
                 Backlash: type == GearType.Spur ? ReadNumber(txtBacklash, lblBacklash.Text) : 0,
                 BevelPitchAngle: type == GearType.Bevel ? ReadNumber(txtBevel, lblBevel.Text) : 45);
-            previewGear = GearEngine.Calculate(input);
+            previewGear = lastDrawing = GearEngine.Calculate(input);
             previewInput = input;
             zoom = 1;
             UpdateResult();
@@ -333,6 +388,8 @@ public partial class MainWindow : Window
         bool hasCurve = available && gear!.Type != GearType.Bevel;
         btnCopyX.IsEnabled = btnCopyY.IsEnabled = btnCopyAll.IsEnabled = hasCurve;
         btnZoomIn.IsEnabled = btnZoomOut.IsEnabled = btnZoomFit.IsEnabled = available;
+        btnPlay.IsEnabled = available;
+        if (!available) StopRotation();
         chkCircles.IsEnabled = available;
         btnCompare.IsEnabled = available;
         btnExport.IsEnabled = gear?.SpurProfile != null;
@@ -464,7 +521,9 @@ public partial class MainWindow : Window
         var canvas = GearCanvas;
         canvas.Children.Clear();
         double width = canvas.ActualWidth, height = canvas.ActualHeight;
-        lblPreview.Visibility = previewGear == null ? Visibility.Visible : Visibility.Collapsed;
+        if (previewGear == null && lastDrawing != null)
+            lblPreviewMode.Text = T("Önceki geçerli sonuç", "Previous valid result");
+        lblPreview.Visibility = previewGear == null && lastDrawing == null ? Visibility.Visible : Visibility.Collapsed;
         circleLegend.Visibility = previewGear != null && chkCircles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         lblZoom.Text = previewGear != null ? $"{zoom:P0}" : "";
         if (width <= 0 || height <= 0) return;
@@ -473,7 +532,7 @@ public partial class MainWindow : Window
             DrawLine(x, 0, x, height, "GridBrush");
         for (double y = (height / 2) % 24; y < height; y += 24)
             DrawLine(0, y, width, y, "GridBrush");
-        var gear = previewGear;
+        var gear = previewGear ?? lastDrawing;
         if (gear is null) return;
 
         double cx = width / 2, cy = height / 2;
@@ -529,13 +588,13 @@ public partial class MainWindow : Window
             shadow.Transform = new TranslateTransform(Math.CopySign(4, gear.HelixAngle), 4);
             canvas.Children.Add(new Path
             {
-                Data = shadow, Stroke = BrushFor("ProfileShadowBrush"), Fill = BrushFor("ProfileShadowBrush"),
+                Data = shadow, RenderTransform = gearRotation, Stroke = BrushFor("ProfileShadowBrush"), Fill = BrushFor("ProfileShadowBrush"),
                 StrokeThickness = 1.2, IsHitTestVisible = false
             });
         }
         canvas.Children.Add(new Path
         {
-            Data = shape, Stroke = BrushFor("ProfileStrokeBrush"), Fill = BrushFor("ProfileFillBrush"),
+            Data = shape, RenderTransform = gearRotation, Stroke = BrushFor("ProfileStrokeBrush"), Fill = BrushFor("ProfileFillBrush"),
             StrokeThickness = 1.5, IsHitTestVisible = false
         });
 

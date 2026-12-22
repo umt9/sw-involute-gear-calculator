@@ -7,18 +7,7 @@
         WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
-        <Style x:Key="ToolButton" TargetType="Button">
-            <Setter Property="Padding" Value="11,6"/>
-            <Setter Property="MinHeight" Value="32"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
+        <ControlTemplate x:Key="WorkshopButtonTemplate" TargetType="Button">
                         <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
@@ -36,8 +25,16 @@
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <Style x:Key="ToolButton" TargetType="Button">
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template" Value="{StaticResource WorkshopButtonTemplate}"/>
         </Style>
         <Style x:Key="SectionPanel" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
@@ -100,7 +97,7 @@
                     <ControlTemplate TargetType="{x:Type ComboBox}">
                         <Grid>
                             <ToggleButton Name="ToggleButton" Template="{StaticResource ComboBoxToggleButton}" Focusable="false" IsChecked="{Binding Path=IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press"/>
-                            <ContentPresenter Name="ContentSite" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="10,8,30,8" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                            <ContentPresenter Name="ContentSite" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" Margin="10,8,30,8" VerticalAlignment="Center" HorizontalAlignment="Left" />
                             <Popup Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
                                 <Grid Name="DropDown" SnapsToDevicePixels="True" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                     <Border x:Name="DropDownBorder" Background="{DynamicResource PanelBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" CornerRadius="5" Margin="0,2,0,0"/>
@@ -120,11 +117,121 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Item" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Item" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="14"/>
+            <Setter Property="Height" Value="Auto"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="{DynamicResource WindowBrush}">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton x:Name="Before" Opacity="0" Command="ScrollBar.PageUpCommand" Focusable="False"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Margin="3" Background="{DynamicResource MutedTextBrush}" CornerRadius="4"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton x:Name="After" Opacity="0" Command="ScrollBar.PageDownCommand" Focusable="False"/>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Orientation" Value="Horizontal">
+                                <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+                                <Setter TargetName="Before" Property="Command" Value="ScrollBar.PageLeftCommand"/>
+                                <Setter TargetName="After" Property="Command" Value="ScrollBar.PageRightCommand"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Height" Value="14"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <ControlTemplate x:Key="CheckTemplate" TargetType="ToggleButton">
+            <StackPanel Orientation="Horizontal">
+                <Border x:Name="Box" Width="20" Height="20" CornerRadius="4" Margin="0,1,7,1"
+                        BorderThickness="1" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource MutedTextBrush}">
+                    <TextBlock x:Name="Mark" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <ContentPresenter VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Mark" Property="Text" Value="✓"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+        <Style TargetType="CheckBox">
+            <Setter Property="Template" Value="{StaticResource CheckTemplate}"/>
+        </Style>
+        <Style TargetType="Expander">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton Content="{TemplateBinding Header}" Foreground="{DynamicResource TextBrush}"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent" Padding="0,4">
+                                            <DockPanel>
+                                                <TextBlock x:Name="Indicator" Text="▶" Foreground="{DynamicResource AccentBrush}" Margin="0,0,7,0"/>
+                                                <ContentPresenter/>
+                                            </DockPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Indicator" Property="Text" Value="▼"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="Expanded" Visibility="Collapsed"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="Expanded" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
@@ -134,33 +241,54 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
+            <StackPanel>
+              <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Width="32" Height="32" Background="{DynamicResource AccentBrush}" CornerRadius="5" VerticalAlignment="Center">
-                        <TextBlock Text="G" Foreground="{DynamicResource AccentInkBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock Text="D" Foreground="{DynamicResource AccentInkBrush}" FontFamily="Consolas" FontWeight="Bold" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <TextBlock Text="Dişli Atölyesi" Foreground="{DynamicResource TextBrush}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0,0,0"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button x:Name="btnSingleTab" Content="Single gear" Style="{StaticResource ToolButton}" Click="SingleTab_Click"/>
-                    <Button x:Name="btnWorkshopTab" Content="Workshop tools" Style="{StaticResource ToolButton}" Click="WorkshopTab_Click" Margin="4,0,0,0"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="btnProjects" Style="{StaticResource ToolButton}" Click="Projects_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                            <TextBlock x:Name="projectsTitle"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="btnSettings" Style="{StaticResource ToolButton}" Click="Settings_Click" Margin="8,0,0,0"/>
+                    <Popup x:Name="SettingsMenu" StaysOpen="False" Placement="Bottom" PlacementTarget="{Binding ElementName=btnSettings}">
+                        <Border Style="{StaticResource SectionPanel}" Padding="9">
+                            <StackPanel>
+                                <Button x:Name="btnTheme" Style="{StaticResource ToolButton}" Click="BtnTheme_Click" Margin="0,0,0,6"/>
+                                <ComboBox x:Name="cmbLanguage" SelectedIndex="1" SelectionChanged="cmbLanguage_SelectionChanged" AutomationProperties.Name="Language / Dil"
+                                          Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
+                                    <ComboBoxItem Content="English"/>
+                                    <ComboBoxItem Content="Türkçe"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="btnTheme" Content="Light theme" Style="{StaticResource ToolButton}" Click="BtnTheme_Click" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="cmbLanguage" SelectedIndex="1" Width="64" SelectionChanged="cmbLanguage_SelectionChanged" AutomationProperties.Name="Language / Dil"
-                              Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}">
-                        <ComboBoxItem Content="EN"/>
-                        <ComboBoxItem Content="TR"/>
-                    </ComboBox>
-                </StackPanel>
-            </Grid>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Button x:Name="btnMechanisms" Style="{StaticResource ToolButton}" Click="Mechanisms_Click"/>
+                <Popup x:Name="MechanismMenu" StaysOpen="False" Placement="Bottom" PlacementTarget="{Binding ElementName=btnMechanisms}">
+                    <Border Style="{StaticResource SectionPanel}" Padding="7">
+                        <StackPanel MinWidth="150">
+                            <Button x:Name="btnSingleTab" Style="{StaticResource ToolButton}" Click="SingleTab_Click"/>
+                            <Button x:Name="btnPair" Style="{StaticResource ToolButton}" Click="WebTab_Click" Tag="pair" Margin="0,5"/>
+                            <Button x:Name="btnPlanet" Style="{StaticResource ToolButton}" Click="WebTab_Click" Tag="planet"/>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+                <Button x:Name="btnMeasure" Style="{StaticResource ToolButton}" Click="WebTab_Click" Tag="measure" Margin="6,0,0,0"/>
+                <Button x:Name="btnWorkshopTab" Style="{StaticResource ToolButton}" Click="WorkshopTab_Click" Margin="6,0,0,0"/>
+              </StackPanel>
+            </StackPanel>
         </Border>
         <local:WorkshopControl x:Name="WorkshopPane" Grid.Row="1" Margin="14" Visibility="Collapsed"/>
+        <Grid x:Name="MechanismPane" Grid.Row="1" Visibility="Collapsed"/>
         <Grid x:Name="SinglePane" Grid.Row="1" Margin="14" TextElement.Foreground="{DynamicResource TextBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.02*" MinWidth="220" MaxWidth="300"/>
@@ -227,7 +355,8 @@
                                 </StackPanel>
                             </UniformGrid>
 
-                            <UniformGrid x:Name="panelShift" Columns="2" Margin="0,8,0,0">
+                            <Expander x:Name="panelShift" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
+                            <UniformGrid Columns="2">
                                 <StackPanel Margin="0,0,6,0">
                                     <TextBlock x:Name="lblShift" FontSize="11"/>
                                     <TextBox x:Name="txtShift" Text="0" Margin="0,4" Style="{StaticResource ModernTextBox}" PreviewTextInput="NumberValidationTextBox" KeyDown="TextBox_KeyDown"/>
@@ -237,6 +366,7 @@
                                     <TextBox x:Name="txtBacklash" Text="0" Margin="0,4" Style="{StaticResource ModernTextBox}" PreviewTextInput="NumberValidationTextBox" KeyDown="TextBox_KeyDown"/>
                                 </StackPanel>
                             </UniformGrid>
+                            </Expander>
                             <StackPanel x:Name="panelHelix" Margin="0,10,0,0" Visibility="Collapsed">
                                 <TextBlock x:Name="lblHelixAngle" Text="Helix Angle (β)°" Foreground="{DynamicResource MutedTextBrush}" FontSize="11"/>
                                 <TextBox x:Name="txtHelixAngle" Margin="0,4" Style="{StaticResource ModernTextBox}" PreviewTextInput="NumberValidationTextBox" KeyDown="TextBox_KeyDown"/>
@@ -284,6 +414,7 @@
                     </Grid.RowDefinitions>
                     <DockPanel Margin="13,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="btnPlay" Style="{StaticResource ToolButton}" Click="Play_Click" Padding="7,5" Margin="0,0,6,0" IsEnabled="False"/>
                             <Button x:Name="btnZoomOut" Content="−" Width="32" Click="ZoomOut_Click" Style="{StaticResource ToolButton}" AutomationProperties.Name="Zoom out" IsEnabled="False"/>
                             <Button x:Name="btnZoomFit" Content="Fit" MinWidth="48" Click="ZoomFit_Click" Style="{StaticResource ToolButton}" Margin="4,0" IsEnabled="False"/>
                             <Button x:Name="btnZoomIn" Content="+" Width="32" Click="ZoomIn_Click" Style="{StaticResource ToolButton}" AutomationProperties.Name="Zoom in" IsEnabled="False"/>
@@ -292,7 +423,7 @@
                     </DockPanel>
                     <Border Grid.Row="1" Background="{DynamicResource DraftBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1" ClipToBounds="True">
                         <Grid>
-                            <TextBlock x:Name="lblPreview" Text="Enter values and calculate to draw the gear." Foreground="{DynamicResource MutedTextBrush}" Margin="20" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="lblPreview" Panel.ZIndex="1" Background="{DynamicResource DraftBrush}" Padding="8,4" IsHitTestVisible="False" Text="Enter values and calculate to draw the gear." Foreground="{DynamicResource MutedTextBrush}" Margin="20" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Canvas x:Name="GearCanvas" Background="Transparent" SizeChanged="GearCanvas_SizeChanged" PreviewMouseWheel="GearCanvas_MouseWheel"/>
                         </Grid>
                     </Border>
@@ -319,11 +450,11 @@
                         <Expander x:Name="ProjectShelf" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,12">
                             <StackPanel Margin="0,8,0,0">
                                 <TextBlock x:Name="ProjectLabel"/>
-                                <TextBox x:Name="ProjectName" MaxLength="60" AutomationProperties.LabeledBy="{Binding ElementName=ProjectLabel}"/>
+                                <TextBox Style="{StaticResource ModernTextBox}" x:Name="ProjectName" MaxLength="60" AutomationProperties.LabeledBy="{Binding ElementName=ProjectLabel}"/>
                                 <Button x:Name="SaveSnapshot" Click="SaveSnapshot_Click" Style="{StaticResource ToolButton}" Margin="0,5"/>
                                 <TextBlock x:Name="SearchLabel" Margin="0,6,0,0"/>
-                                <TextBox x:Name="ProjectSearch" MaxLength="60" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}" Margin="0,4"/>
-                                <ComboBox x:Name="Projects" DisplayMemberPath="Title" AutomationProperties.Name="{Binding Header, ElementName=ProjectShelf}"/>
+                                <TextBox Style="{StaticResource ModernTextBox}" x:Name="ProjectSearch" MaxLength="60" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}" Margin="0,4"/>
+                                <ComboBox Style="{StaticResource ThemedComboBoxStyle}" ItemContainerStyle="{StaticResource ThemedComboBoxItemStyle}" x:Name="Projects" DisplayMemberPath="Title" AutomationProperties.Name="{Binding Header, ElementName=ProjectShelf}"/>
                                 <TextBlock x:Name="SelectedInfo" TextWrapping="Wrap" Margin="0,4" Foreground="{DynamicResource MutedTextBrush}" AutomationProperties.LiveSetting="Polite"/>
                                 <WrapPanel Margin="0,6">
                                     <Button x:Name="OpenSnapshot" Click="OpenSnapshot_Click" Style="{StaticResource ToolButton}"/>

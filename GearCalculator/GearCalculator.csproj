@@ -8,8 +8,12 @@
     <UseWPF>true</UseWPF>
     <Product>Dişli Atölyesi</Product>
     <AssemblyTitle>Dişli Atölyesi</AssemblyTitle>
-    <Version>3.5.0</Version>
-    <FileVersion>3.5.0.0</FileVersion>
+    <Version>3.6.0-preview.4</Version>
+    <FileVersion>3.6.0.4</FileVersion>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3405.78" />
+    <EmbeddedResource Include="../docs/index.html;../docs/theme.js;../docs/app.js;../docs/shell.js;../docs/style.css" LogicalName="mechanisms.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

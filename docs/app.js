@@ -31,6 +31,9 @@ const translations = {
   "Basınç açısı": "Pressure angle",
   "Pinyon diş sayısı": "Pinion teeth",
   "Çark diş sayısı": "Gear teeth",
+  "İleri ayarlar": "Advanced settings",
+  "x₁ pinyon profil kaydırmasıdır.": "x₁ is the pinion profile shift.",
+  "Tahmin · Standart, profil kaydırmasız dış düz dişli.": "Estimate · Standard unshifted external spur gear.",
   "Profil kaydırma ve diş boşluğu": "Profile shift and backlash",
   "Merkez mesafesi sabit kalır. Çarkta ters kaydırma uygulanır. Toplam çevresel boşluk iki dişliye eşit dağıtılır.": "Center distance stays fixed. Opposite shift is applied to the gear. Backlash is split equally.",
   "Pinyon": "Pinion",
@@ -331,12 +334,21 @@ function saveGearJob(document, contents) {
 }
 
 function setupNavigation(document) {
+  if(window.AndroidGearFiles || window.chrome?.webview)document.documentElement.dataset.start="planet";
+  if(window.chrome?.webview)document.body.classList.add("desktop-host");
   const links = document.querySelectorAll(".tool-nav a");
   const pages = document.querySelectorAll(".tool-page");
   const updatePage = () => {
     const hash = window.location.hash.slice(1) || document.documentElement.dataset.start;
-    const id = hash === "measure" || hash === "planet" ? hash : "pair";
+    const id = ["measure","planet","single","workshop"].includes(hash) ? hash : "pair";
     document.body.classList.toggle("planet-mode", id === "planet");
+    const group=document.querySelector(".mechanisms");
+    if(group){
+      group.open=false;
+      group.classList.toggle("active",id!=="measure" && id!=="workshop");
+      group.querySelector("summary").textContent=english?"Mechanisms":"Mekanizmalar";
+      group.onclick=e=>{if(e.target.closest("a"))group.open=false};
+    }
     for (const page of pages) page.hidden = page.id !== id;
     for (const link of links) {
       if (link.hash === "#" + id) link.setAttribute("aria-current", "page");
@@ -582,7 +594,7 @@ function renderDiagram(svg, graphics, result) {
           radius, (index === 1 ? result.toothThickness : result.toothThickness2) * scale))}"/>`
       : `<circle class="gear-body gear-${index}" r="${tip * scale / 2}"/>`;
     return `<g transform="translate(${x} ${y})">
-      ${outline}
+      <g class="spin-wheel">${outline}</g>
       <circle class="base-circle" r="${baseCircle * scale / 2}"/>
       <circle class="pitch-circle" r="${radius}"/>
       <circle class="gear-hub" r="${hub}"/>
@@ -599,6 +611,7 @@ function renderDiagram(svg, graphics, result) {
     <text class="diagram-label" x="150" y="21" text-anchor="middle">${tr("Pinyon")} · ${result.teeth1} ${english ? "teeth" : "diş"}</text>
     <text class="diagram-label" x="450" y="21" text-anchor="middle">${tr("Çark")} · ${result.teeth2} ${english ? "teeth" : "diş"}</text>
     <text class="diagram-label" x="${width / 2}" y="310" text-anchor="middle">a = ${displayNumber.format(result.center)} mm</text>`;
+  spinPair(svg,x1,x2,y,result.teeth1/result.teeth2);
 }
 
 function diagramNote(teeth1, teeth2) {
@@ -623,6 +636,206 @@ function pairErrors(module, teeth1, teeth2, angle, shift, backlash) {
     messages[4] = tr("Profil oluşmuyor. Kaydırmayı veya boşluğu azaltın, diş sayısını ve açıyı kontrol edin.");
   }
   return messages;
+}
+
+// UI guards use the same domains as the calculators. Never feed half-written
+// decimals or an out-of-range pasted value to the draft/history listeners.
+const inputBounds={
+  module:[.000001,10000], "pressure-angle":[0,90,false,true,true],
+  "teeth-1":[3,10000,true], "teeth-2":[3,10000,true],shift:[-.5,.5],
+  backlash:[0,Infinity,false,false,true], "measured-teeth":[3,2000,true],
+  "measured-diameter":[0,1000000,false,true],"measurement-tolerance":[0,1000000],
+  "measured-angle":[0,45,false,true,true],
+  "pg-0":[.01,100], "pg-1":[3,240,true],"pg-2":[3,240,true],"pg-3":[3,240,true],"pg-4":[2,12,true],
+  "pg-target":[0,8000,false,true],"pg-wall":[0,1000,false,true],"pg-clearance":[0,1000],
+  "pg-shaft":[0,1000],"pg-pin":[0,1000],"pg-output":[0,1000]
+};
+function allowedNumber(raw,bounds){
+  const [low,high,integer,openLow,openHigh]=bounds;
+  const text=String(raw).trim();
+  if(integer && !/^\d+$/.test(text))return false;
+  const value=low<0?parseShift(text):parseDecimal(text);
+  return Number.isFinite(value) && (openLow?value>low:value>=low) && (openHigh?value<high:value<=high);
+}
+function installBounds(doc){
+  const last=new WeakMap();
+  function domain(el){
+    if(!el || el.tagName!=="INPUT")return null;
+    if(el.id==="backlash")return [0,Math.PI*parseDecimal(doc.getElementById("module").value),false,false,true];
+    if(Object.prototype.hasOwnProperty.call(inputBounds,el.id))return inputBounds[el.id];
+    const d=el.dataset;
+    if(d.min===undefined && d.max===undefined)return null;
+    return [Number(d.min??-Infinity),Number(d.max??Infinity),d.integer!==undefined,d.exclusiveMin!==undefined,d.exclusiveMax!==undefined];
+  }
+  function valid(el,text,bounds){
+    if(!allowedNumber(text,bounds))return false;
+    if(el.planetFits && !el.planetFits(text))return false;
+    if(el.id.startsWith("pg-")&&!bounds[2]&&el.id!=="pg-ratio-limit"&&!Number.isSafeInteger(planetUnits(text)))return false;
+    if(el.id==="pg-ratio-limit"&&!Number.isFinite(planetUnits(text)))return false;
+    if(el.id==="module" && parseDecimal(doc.getElementById("backlash").value)>=Math.PI*parseDecimal(text))return false;
+    return true;
+  }
+  function keep(el){
+    const bounds=domain(el);
+    if(bounds && valid(el,el.value,bounds))last.set(el,el.value);
+  }
+  doc.querySelectorAll("input").forEach(keep);
+  doc.addEventListener("focusin",e=>keep(e.target),true);
+  const recover=el=>{el.value=last.get(el)??el.defaultValue};
+  function prefix(text,b){
+    const str=text.trim().replace("−","-");
+    if(!str || (str==="-"&&b[0]<0))return true;
+    if(b[2])return /^\d+$/.test(str) && +str<b[0] && +str*10<=b[1];
+    if(!/^-?\d*[.,]?\d*$/.test(str)|| (b[0]>=0&&str.startsWith("-")))return false;
+    if(/^[.,]$/.test(str))return true;
+    const v=Number(str.replace(",","."));
+    return (v===0 && b[0]>=0) || (/[.,]$/.test(str)&&v>=b[0]&&v<=b[1]) || (v>0 && v<b[0]);
+  }
+  function proposed(el,str){
+    return el.value.slice(0,el.selectionStart)+str+el.value.slice(el.selectionEnd);
+  }
+  doc.addEventListener("paste",e=>{
+    const el=e.target,b=domain(el);
+    if(b && e.clipboardData && !valid(el,proposed(el,e.clipboardData.getData("text/plain")),b))e.preventDefault();
+  },true);
+  doc.addEventListener("beforeinput",e=>{
+    const el=e.target,b=domain(el);
+    if(!b)return;
+    keep(el);
+    if(e.data==null||e.isComposing)return;
+    const text=proposed(el,e.data);
+    if(!valid(el,text,b) && !(e.inputType==="insertText" && prefix(text,b)))e.preventDefault();
+  },true);
+  doc.addEventListener("input",e=>{
+    const el=e.target,b=domain(el);
+    if(!b)return;
+    if(valid(el,el.value,b)){keep(el);return}
+    e.stopImmediatePropagation();
+    if(doc.activeElement!==el || !prefix(el.value,b) || e.inputType==="insertFromPaste")recover(el);
+  },true);
+  function commit(el){
+    const b=domain(el);
+    if(b&&!valid(el,el.value,b))recover(el);
+  }
+  doc.addEventListener("focusout",e=>commit(e.target),true);
+  doc.addEventListener("keydown",e=>{if(e.key==="Enter")commit(e.target)},true);
+  doc.addEventListener("change",e=>commit(e.target),true);
+  doc.addEventListener("click",()=>doc.querySelectorAll("input").forEach(keep));
+  doc.addEventListener("input",()=>doc.querySelectorAll("input").forEach(keep));
+}
+// Both mechanisms use a proposal until Apply. The drawing always represents
+// the last accepted dimensions; a search never writes to project history.
+function targetPanel(doc,id,anchor,read,apply){
+  const tr=(a,b)=>english?b:a;
+  const pg=id==="pg",prefix=id+"-ratio-";
+  const panel=doc.createElement("section");
+  panel.className="target-panel";
+  panel.innerHTML=`<div class="ratio-tabs">
+    <button type="button" id="${prefix}teeth" aria-pressed="true">${tr("Diş sayılarını gir","Enter teeth")}</button>
+    <button type="button" id="${prefix}goal" aria-pressed="false">${tr("Hedef oran gir","Target ratio")}</button>
+  </div>
+  <div class="ratio-search" hidden>
+    <small>${tr("Oran = giriş devri / çıkış devri","Ratio = input rpm / output rpm")}
+      ${pg?tr(" · Halka sabit, güneş giriş, taşıyıcı çıkış"," · Ring fixed, sun input, carrier output"):""}</small>
+    <label>${tr("Hedef oran","Target ratio")}<input id="${prefix}value" type="text" inputmode="decimal" value="4:1" maxlength="64"></label>
+    <label>${pg?tr("En fazla montaj Ø","Max. installed Ø"):tr("En fazla toplam genişlik","Max. overall width")} (mm)
+      <input id="${prefix}limit" type="text" inputmode="decimal" placeholder="${tr("Sınırsız","Unlimited")}" maxlength="64" data-min="0" data-exclusive-min></label>
+    ${pg?`<small>${tr("Montaj alanı iki yan boşluğu da içerir. Halka dış çapı ayrıca sınırlanabilir.","Includes both radial allowances. The ring diameter can be limited separately.")}</small>`:
+      `<div class="pair-locks"><label><input type="checkbox" id="pair-lock-1">${tr("Pinyon sabit","Lock pinion")}</label>
+      <label><input type="checkbox" id="pair-lock-2">${tr("Çark sabit","Lock gear")}</label></div>`}
+    <div class="ratio-card"><strong role="status" id="${prefix}status"></strong><span id="${prefix}metrics"></span>
+      <button type="button" id="${prefix}apply">${tr("Öneriyi uygula","Apply suggestion")}</button>
+    </div>
+  </div>`;
+  anchor.before(panel);
+  const get=k=>doc.getElementById(prefix+k);
+  const fields=panel.querySelector(".ratio-search");
+  const previous=doc.createElement("span");
+  previous.className="previous-drawing";
+  previous.hidden=true;
+  const drawing=pg?doc.querySelector(".pg-canvas"):doc.getElementById("gear-diagram").parentElement;
+  drawing.append(previous);
+  const summary=pg?doc.querySelector(".pg-side"):null;
+  function markPrevious(show){
+    previous.hidden=!show;
+    if(summary)summary.classList.toggle("pending-planet",show);
+    if(pg)drawing.classList.toggle("pending-planet",show);
+  }
+  const fmt=n=>n.toLocaleString(locale,{maximumFractionDigits:9,useGrouping:false});
+  function solve(){
+    const goal=get("value").value.trim(),envelope=get("limit").value.trim();
+    if(!ratioParts(goal) || (envelope && !(parseDecimal(envelope)>0)))return null;
+    return read({goal,envelope});
+  }
+  function refresh(){
+    if(pg)getPlanetCompare();
+    if(fields.hidden){markPrevious(false);return}
+    const result=solve();
+    const status=get("status"), metrics=get("metrics");
+    const ok=!!result?.ratio;
+    const current=ok && result.current;
+    get("apply").hidden=!ok||current;
+    markPrevious(!current);
+    previous.textContent=tr("Önceki geçerli sonuç","Previous valid result");
+    if(!ok){
+      status.textContent=!ratioParts(get("value").value)?tr("Pozitif bir oran girin.","Enter a positive ratio."):
+        tr("Çözüm yok. Alanı büyütün veya kilitleri gevşetin.","No fit. Increase the space or release locks.");
+      metrics.textContent=pg?tr("Halka dış çapı ve iki yan boşluk birlikte sığmalı.","Ring diameter and both allowances must fit."):
+        tr("Modülü veya diş sayılarını kontrol edin.","Check module and tooth counts.");
+      return;
+    }
+    const d=result.deviation;
+    const deviation=d===0?"< "+fmt(.000001):(d>0?"+":"")+fmt(d);
+    status.textContent=(result.exact?tr("Tam hedef","Exact match"):tr("Tam hedef oran bulunamadı","No exact ratio"))+
+      (current?tr(" · Mevcut düzen"," · Current design"):"");
+    const dims=pg?[result.s,result.p,result.r].join("/")+" × "+result.n+" · m "+fmt(result.m):
+      result.a+" / "+result.b;
+    metrics.textContent=dims+" · "+fmt(result.ratio)+":1"+
+      (result.exact?"":tr(" · Sapma "," · Error ")+deviation+"%")+
+      (pg?tr(" · Dış Ø "," · Outer Ø ")+fmt(result.outer)+" mm":"")+
+      tr(" · Alan "," · Space ")+fmt(result.space)+" mm"+
+      (result.risk?tr(" · Diş dibi kesilmesi riski"," · Undercut risk"):"");
+    get("apply").textContent=result.exact?tr("Öneriyi uygula","Apply suggestion"):tr("Yaklaşık oranı uygula","Apply approximate ratio");
+  }
+  function getPlanetCompare(){
+    const compare=doc.getElementById("pg-compare");
+    compare.hidden=!fields.hidden || doc.getElementById("pg-manual").checked || doc.getElementById("pg-save").disabled;
+    if(!fields.hidden)compare.open=false;
+  }
+  function select(target){
+    fields.hidden=!target;
+    get("goal").setAttribute("aria-pressed",target);
+    get("teeth").setAttribute("aria-pressed",!target);
+    refresh();
+  }
+  get("teeth").onclick=()=>select(false);
+  get("goal").onclick=()=>select(true);
+  get("apply").onclick=()=>{
+    const result=solve();
+    if(result?.ratio&&!result.current)apply(result);
+    refresh();
+  };
+  panel.addEventListener("input",refresh);
+  return {refresh,active:()=>!fields.hidden,limit:()=>get("limit").value.trim(),close:()=>select(false)};
+}
+
+function setupPairTarget(doc){
+  const input=id=>doc.getElementById(id);
+  const form=input("gear-form");
+  const pair=targetPanel(doc,"pair",form,options=>{
+    const mod=input("module").value;
+    const values=[parseDecimal(mod),parseTeeth(input("teeth-1").value,10000),parseTeeth(input("teeth-2").value,10000),
+      parseDecimal(input("pressure-angle").value),parseShift(input("shift").value),parseDecimal(input("backlash").value)];
+    const solution=findPairRatio(values,{...options,moduleText:mod,locks:[input("pair-lock-1").checked,input("pair-lock-2").checked]});
+    if(solution)solution.current=solution.a===values[1] && solution.b===values[2];
+    return solution;
+  },result=>{
+    input("teeth-1").value=result.a;
+    input("teeth-2").value=result.b;
+    input("teeth-2").dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  form.addEventListener("input",pair.refresh);
+  doc.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",pair.close));
 }
 
 function setupCalculator(document) {
@@ -709,7 +922,7 @@ function setupCalculator(document) {
     if (result) {
       renderDiagram(diagram, graphics, result);
     } else {
-      graphics.textContent = "";
+      diagram.gearTurn=null;
     }
   }
 
@@ -849,7 +1062,7 @@ function parseShift(value) {
   return raw.startsWith("-") ? -parseDecimal(raw.slice(1)) : parseDecimal(raw);
 }
 
-function setupProjects(doc) {
+function setupProjects(doc,openPlanetFile) {
   const get = id => doc.getElementById(id);
   const prefix = "disli.v1.";
   const status = message => { get("project-status").textContent = message; };
@@ -973,7 +1186,7 @@ function setupProjects(doc) {
     buttons();
   }
   function record(tool) {
-    if (restoring) return;
+    if (restoring || fieldsFor(tool).some(el=>!allowedNumber(el.value,inputBounds[el.id]))) return;
     const h = histories[tool], next = capture(tool);
     if (JSON.stringify(next) === JSON.stringify(h.current)) return;
     h.past.push(h.current);
@@ -1188,7 +1401,13 @@ function setupProjects(doc) {
     const reader = new FileReader();
     reader.onerror = () => status(tr("Dosya okunamadı."));
     reader.onload = () => {
-      try { open(readGearJob(reader.result)); status(tr("Dosya açıldı. Geri alabilirsiniz.")); }
+      try {
+        if(JSON.parse(reader.result.replace(/^\uFEFF/,""))?.schema===planetFormat){
+          openPlanetFile(reader.result);
+          get("projects").open=false;
+          return;
+        }
+        open(readGearJob(reader.result)); status(tr("Dosya açıldı. Geri alabilirsiniz.")); }
       catch (e) { status(e instanceof SyntaxError ? tr("Geçersiz .gearjob dosyası.") : e.message); }
     };
     reader.readAsText(file);
@@ -1197,16 +1416,338 @@ function setupProjects(doc) {
   window.addEventListener("storage", event => { if (event.key === key || event.key === null) current(); });
 }
 
+// Distances are compared as rational numbers in billionths of a millimetre.
+// In the UI ranges below, all products used by fits() are safe integers.
+const planetUnit = 1e9;
+function planetUnits(value) {
+  const text=String(value).trim().replace(",",".");
+  if (!/^(?:\d+|\d*\.\d{1,9})$/.test(text)) return NaN;
+  const [whole,frac=""]=text.split(".");
+  return Number(whole)*planetUnit+Number(frac.padEnd(9,"0"));
+}
+
+// Ratios are input rpm / output rpm. Keep exact decimal fractions through
+// candidate selection, including values too close to distinguish on screen.
+function decimalParts(text){
+  const s=String(text).trim().replace(",",".");
+  if(!Number.isFinite(parseDecimal(s)))return null;
+  const [a,b=""]=s.split(".");
+  return [BigInt(a+b),BigInt(10)**BigInt(b.length)];
+}
+function ratioParts(text){
+  const parts=String(text).split(":");
+  if(parts.length>2)return null;
+  const a=decimalParts(parts[0]),b=decimalParts(parts[1]??"1");
+  if(!a || !b || !a[0] || !b[0])return null;
+  const value=parseDecimal(parts[0])/parseDecimal(parts[1]??"1");
+  if(!Number.isFinite(value)||value<=0)return null;
+  return {num:a[0]*b[1],den:a[1]*b[0],value};
+}
+function ratioDistance(goal,outTeeth,inTeeth){
+  const delta=BigInt(outTeeth)*goal.den-BigInt(inTeeth)*goal.num;
+  return {num:delta<0?-delta:delta,den:BigInt(inTeeth),signed:delta};
+}
+function compareDistance(a,b){
+  if(!b)return -1;
+  const diff=a.num*b.den-b.num*a.den;
+  return diff<0?-1:diff>0?1:0;
+}
+function ratioSummary(goal,distance){
+  const exact=distance.num===BigInt(0);
+  // Relative deviation as a percent, with a nonzero indication below display precision.
+  const units=distance.signed*BigInt(100000000)/(distance.den*goal.num);
+  return {exact,deviation:exact?0:Number(units)/1e6};
+}
+
+function findPairRatio(values,options){
+  const [m,a0,b0,angle,shift=0,gap=0]=values.map(Number);
+  const goal=ratioParts(options.goal),locks=options.locks||[];
+  const mod=decimalParts(options.moduleText??String(m));
+  if(!goal||!mod||Number(options.moduleText?.replace?.(",",".")??m)!==m||
+      !Number.isInteger(a0)||!Number.isInteger(b0)||Math.min(a0,b0)<3||Math.max(a0,b0)>10000||
+      !(m>=.000001&&m<=10000&&angle>0&&angle<90&&validAdjustment(m,shift,gap)))return null;
+  // Full tip-to-tip width = center distance + both addendum radii.
+  // Opposite profile shifts cancel. Divide integer fractions before flooring.
+  let sumMax=20000;
+  if(options.envelope!=null && options.envelope!==""){
+    const cap=decimalParts(options.envelope);
+    if(!cap || !cap[0])return null;
+    sumMax=Math.min(sumMax,Number(cap[0]*mod[1]/(cap[1]*mod[0]))-2);
+  }
+  const wheels=[];
+  const wheelMax=locks[1]?b0:Math.min(10000,sumMax-3);
+  for(let b=locks[1]?b0:3;b<=wheelMax;b++)
+    if(hasSpurProfile(m,b,angle,-shift,gap))wheels.push(b);
+  if(!wheels.length)return null;
+  let best,bestDistance,bestRisk=Infinity,bestChange=Infinity;
+  const maxA=locks[0]?a0:Math.min(10000,sumMax-wheels[0]);
+  for(let a=locks[0]?a0:3;a<=maxA;a++){
+    if(!hasSpurProfile(m,a,angle,shift,gap))continue;
+    // The nearest available wheel on each side bounds the optimum for this pinion.
+    let lo=0,hi=wheels.length;
+    while(lo<hi){
+      const i=(lo+hi)>>1;
+      if(wheels[i]<goal.value*a && wheels[i]<=sumMax-a)lo=i+1;else hi=i;
+    }
+    for(const b of [wheels[lo-1],wheels[lo]]){
+      if(!b||a+b>sumMax)continue;
+      const distance=ratioDistance(goal,b,a);
+      const order=compareDistance(distance,bestDistance);
+      if(order>0)continue;
+      const geometry=calculateGearPair(m,a,b,angle,shift,gap);
+      const risk=geometry.undercutGears.length, change=Math.abs(a-a0)/a0+Math.abs(b-b0)/b0;
+      if(order===0 && (risk>bestRisk || (risk===bestRisk && change>=bestChange)))continue;
+      bestDistance=distance;bestRisk=risk;bestChange=change;
+      best={a,b,ratio:b/a,space:m*(a+b+2),risk};
+    }
+  }
+  return best?{...best,...ratioSummary(goal,bestDistance)}:null;
+}
+
+function fitPlanet(values, options={}) {
+  const {mode="free",target=50,wall=2,clearance=0,shaft=6,pin=4,output=8,
+    locks=[],last=-1,manual=false,exactModule}=options;
+  const U=planetUnit;
+  const goal=options.goal!=null?ratioParts(options.goal):null;
+  const area=options.envelope==null || options.envelope==="" || parseDecimal(String(options.envelope))>100*(240+2.5)+4000?Infinity:planetUnits(options.envelope);
+  if((options.goal!=null&&!goal)||!(area>0))return {invalid:[true]};
+  const [limit,t,c,h,b,o]=[target,wall,clearance,shaft,pin,output].map(planetUnits);
+  const q0=exactModule ? exactModule[0] : planetUnits(values[0]);
+  const d0=exactModule ? exactModule[1] : 1;
+  const m0=q0/d0/U;
+  const requested=[m0,...values.slice(1)];
+  const basic=planetary(requested);
+  const invalid=(basic.invalid || [false,false,false,false,false]).slice();
+  const sizes=[limit,t,c,h,b,o];
+  sizes.forEach((v,i)=>{
+    invalid[i+5]=!(i===0 && mode==="free") && !(v<=(i===0?8000:1000)*U && v>=(i<2?1:0));
+  });
+  if (invalid.some(Boolean)) return {invalid};
+  const fixed=i=>manual || i===last || locks[i];
+  const [s0,p0,r0,n0]=requested.slice(1).map(Number);
+  const factor=r=>2*r+5; // pitch + two standard dedenda (1.25 m each)
+  function fits(q,d,r) {
+    const outer=q*factor(r)+4*t*d;
+    const bound=area-2*c;
+    if(Number.isSafeInteger(outer) && (bound===Infinity||Number.isSafeInteger(2*bound*d)))
+      return outer<=2*bound*d && (mode==="free" || (mode==="max"?outer<=2*limit*d:outer===2*limit*d));
+    const full=BigInt(q)*BigInt(factor(r))+BigInt(4*t*d);
+    if(bound!==Infinity && full>BigInt(bound)*BigInt(2*d))return false;
+    return mode==="free" || (mode==="max"?full<=BigInt(2*limit*d):full===BigInt(2*limit*d));
+  }
+  function holes(q,d,s,p) {
+    return 2*h*d < q*(2*s-5) && 2*b*d < q*(2*p-5) && (o+b)*d < q*(s+p);
+  }
+  const baseFailures=[...basic.checks, fits(q0,d0,r0), holes(q0,d0,s0,p0)];
+  // Preserve a valid user design. When repairing a design, prefer fewer
+  // undercut-prone members before comparing changes to the starting set.
+  const strategy=options.strategy || "balanced";
+  const excluded=options.exclude || [];
+  let bestDistance;
+  const keep=!goal && baseFailures.every(Boolean) && strategy==="balanced" && !excluded.length;
+  const standard=metricModules.map(m=>Math.round(m*U));
+  const standardSet=new Set(standard);
+  const byDistance=standard.slice().sort((a,b)=>Math.abs(a*d0-q0)-Math.abs(b*d0-q0));
+  let best, bestCost=Infinity, bestRisk=Infinity, bestMiss=Infinity;
+  const cost=(v,orig)=>v===orig?0:1+Math.abs(v-orig)/orig;
+  const hold=i=>keep || fixed(i);
+  for (let s=hold(1)?s0:3;s<=(hold(1)?s0:234);s++) {
+    const start=hold(2)?p0:3;
+    for(let p=start;p<=(hold(2)?p0:(240-s)/2);p++){
+      const r=s+2*p;
+      if(r>240 || (hold(3)&&r!==r0)) continue;
+      const risk=Number(s<18)+Number(p<18);
+      const distance=goal?ratioDistance(goal,s+r,s):null;
+      const order=goal?compareDistance(distance,bestDistance):0;
+      if(order>0 || (order===0 && risk>bestRisk))continue;
+      const base=cost(s,s0)+cost(p,p0)+cost(r,r0);
+      if(order===0 && risk===bestRisk && bestMiss===0 && base>=bestCost)continue;
+      const eligible=(q,d)=>q>=d*U/100 && q<=100*d*U && fits(q,d,r) && holes(q,d,s,p);
+      function consider(q,d){
+        if(!eligible(q,d))return;
+        const m=q/d/U, isStandard=standardSet.has(q/d);
+        if(strategy==="standard"&&!isStandard)return;
+        const miss=strategy==="target" && mode!=="free" ?
+          Math.abs(2*limit*d-q*factor(r)-4*t*d)/(2*d*U):0;
+        const score=base+cost(m,m0)+(isStandard?0:0.12);
+        for(let n=hold(4)?n0:2;n<=(hold(4)?n0:12);n++){
+          if((s+r)%n || (s+p)*Math.sin(Math.PI/n)<=p+2+1e-10)continue;
+          const total=score+cost(n,n0);
+          if((!goal || compareDistance(distance,bestDistance)===0) && risk===bestRisk && (miss>bestMiss || (miss===bestMiss && total>=bestCost))) continue;
+          if(excluded.some(a=>a.s===s && a.p===p && a.n===n && a.m===m))continue;
+          bestDistance=distance; bestRisk=risk; bestCost=total; bestMiss=miss;
+          best={q,d,m,s,p,r,n};
+        }
+      }
+      consider(q0,d0);
+      if(hold(0))continue;
+      if(mode!=="free" || area!==Infinity){
+        const maxOuter=mode==="exact"?limit:Math.min(mode==="free"?Infinity:limit,area-2*c);
+        const top=2*maxOuter-4*t;
+        consider(top,factor(r));
+        if(mode==="exact")continue;
+      }
+      if(!holes(q0,d0,s,p)){
+        consider(Math.max(U/100,Math.floor(Math.max(2*h/(2*s-5),2*b/(2*p-5),(o+b)/(s+p)))+1),1);
+      }
+      // Nearest eligible catalogue module, plus runners-up on comparison.
+      let remaining=1+excluded.length;
+      for(const q of byDistance){
+        if(!eligible(q,1))continue;
+        consider(q,1);
+        if(!--remaining)break;
+      }
+    }
+  }
+  if(!best)return {failures:baseFailures,basic,required:basic.required,
+    requestedOuter:(q0*factor(r0)+4*t*d0)/(2*d0*U)};
+  const {q,d,m,s,p,r,n}=best;
+  const outer=(q*factor(r)+4*t*d)/(2*d*U);
+  const chosen=[m,s,p,r,n];
+  return {...planetary(chosen),...(goal?ratioSummary(goal,bestDistance):{}),chosen,exactModule:[q,d],outer,space:outer+2*c/U,wall:t/U,
+    clearance:c/U,bores:[h/U,b/U,o/U],initialChecks:baseFailures,
+    changed:chosen.map((v,i)=>v!==Number(requested[i]))};
+}
+
+// Versioned planet jobs are deliberately separate from legacy spur and measurement jobs.
+// Store the exact module as an integer fraction, not its localized display string.
+const planetSizes=["target","wall","clearance","shaft","pin","output"];
+const planetFormat="disli.planet/1";
+function readPlanetJob(raw){
+  const reject=()=>{throw Error(english?"Invalid or unsupported planet project.":"Planet projesi geçersiz veya sürümü desteklenmiyor.")};
+  if(typeof raw!=="string" || raw.length>8192)reject();
+  let job;
+  try{job=JSON.parse(raw.replace(/^\uFEFF/,""))}catch{reject()}
+  const fields=["schema","name","teeth","module","sizes","locks","mode","manual"];
+  const list=(a,n,valid)=>Array.isArray(a)&&a.length===n&&a.every(valid);
+  if(!job || job.schema!==planetFormat || fieldCount(raw)!==fields.length ||
+     !fields.every(k=>Object.prototype.hasOwnProperty.call(job,k)) ||
+     typeof job.name!=="string" || !job.name.trim() || job.name.length>80 || /[\u0000-\u001f]/.test(job.name) ||
+     !list(job.teeth,4,v=>typeof v==="string" && /^\d{1,3}$/.test(v)) ||
+     !list(job.module,2,v=>typeof v==="string" && /^\d{1,14}$/.test(v)) ||
+     !list(job.locks,5,v=>typeof v==="boolean") || typeof job.manual!=="boolean" ||
+     !["free","max","exact"].includes(job.mode) ||
+     !list(job.sizes,6,v=>typeof v==="string" && v.length<=18 && Number.isSafeInteger(planetUnits(v))))reject();
+  const [q,d]=job.module.map(Number);
+  if(d<1 || d>485 || q<1 || q>100*d*planetUnit || q<d*planetUnit/100)reject();
+  const opts={manual:true,mode:job.mode,exactModule:[q,d]};
+  planetSizes.forEach((k,i)=>opts[k]=job.sizes[i]);
+  if(planetUnits(opts.target)<=0 || planetUnits(opts.target)>8000*planetUnit ||
+    !fitPlanet([q/d/planetUnit,...job.teeth],opts).valid)reject();
+  return job;
+}
+
+function setupPlanetLibrary(doc,get,tx,snapshot,restore){
+  const prefix="disli.planet.v1.";
+  const name=get("name"), list=get("saved"), status=get("status");
+  const say=message=>{status.textContent=message};
+  const unavailable=tx("Kitaplığa yazılamadı. .gearjob olarak dışa aktarabilirsiniz.","Storage unavailable. Export a .gearjob instead.");
+  const changed=tx("Kayıt değişti. Yeniden seçin.","Record changed. Select it again.");
+  let rows=[];
+  function scan(){
+    const entries=[];
+    let damaged=0;
+    for(const key of Object.keys(localStorage).filter(k=>k.startsWith(prefix))){
+      const raw=localStorage.getItem(key);
+      try{entries.push({key,raw,job:readPlanetJob(raw)})}
+      catch{damaged++}
+    }
+    return {entries,damaged};
+  }
+  function refresh(preferred=""){
+    list.replaceChildren();
+    rows=[];
+    try{
+      const {entries,damaged}=scan();
+      rows=entries.filter(row=>searchKey(row.job.name).includes(searchKey(get("search").value)))
+        .sort((a,b)=>a.job.name.localeCompare(b.job.name,locale));
+      list.add(new Option(tx("Kayıt seçin","Select a project")+" ("+rows.length+")",""));
+      for(const {job,key} of rows)list.add(new Option(job.name+" · "+job.teeth.slice(0,3).join("/")+" × "+job.teeth[3],key));
+      list.value=rows.some(row=>row.key===preferred)?preferred:"";
+      get("damaged").textContent=damaged?tx("Okunamayan kayıtlar korundu.","Unreadable records preserved."):"";
+    }catch{say(unavailable)}
+  }
+  function selected(){
+    const entry=rows.find(row=>row.key===list.value);
+    if(!entry){say(tx("Önce bir kayıt seçin.","Select a project first."));return}
+    try{
+      if(localStorage.getItem(entry.key)===entry.raw)return entry;
+      refresh();say(changed);
+    }catch{say(unavailable)}
+  }
+  async function write(job,remove){
+    try{
+      if(!navigator.locks?.request)throw Error();
+      await navigator.locks.request(prefix,()=>{
+        if(remove){
+          if(localStorage.getItem(remove.key)!==remove.raw){refresh();say(changed);return}
+          localStorage.removeItem(remove.key);
+          if(localStorage.getItem(remove.key)!==null)throw Error();
+          refresh();say(tx("Kayıt silindi.","Project deleted."));return;
+        }
+        const raw=JSON.stringify(job);
+        readPlanetJob(raw);
+        if(scan().entries.some(e=>searchKey(e.job.name)===searchKey(job.name))){
+          say(tx("Bu ad kullanılıyor. Yeni bir ad seçin.","Name in use. Choose a new name."));return;
+        }
+        const key=prefix+Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+        if(localStorage.getItem(key)!==null)throw Error();
+        localStorage.setItem(key,raw);
+        if(localStorage.getItem(key)!==raw)throw Error();
+        get("search").value="";
+        refresh(key);say(job.name+tx(" kaydedildi."," saved."));
+      });
+    }catch{say(unavailable)}
+  }
+  get("save").onclick=()=>{
+    if(!name.value.trim()){name.focus();say(tx("Proje adı girin.","Enter a project name."));return}
+    write(snapshot());
+  };
+  get("export").onclick=()=>{
+    const data=JSON.stringify(snapshot(),null,2);
+    try{readPlanetJob(data);saveGearJob(doc,data)}
+    catch{say(tx("Dışa aktarılamadı. Ölçüleri kontrol edin.","Cannot export. Check dimensions."))}
+  };
+  get("open").onclick=()=>{const entry=selected();if(entry){restore(entry.job);say(tx("Proje açıldı.","Project opened."))}};
+  get("delete").onclick=()=>{
+    const entry=selected();
+    if(entry && window.confirm(entry.job.name+tx(" silinsin mi?"," — delete project?")))write(null,entry);
+  };
+  get("search").oninput=()=>refresh();
+  get("library").ontoggle=()=>{if(get("library").open)refresh(list.value)};
+  window.addEventListener("storage",e=>{if(e.key===null||e.key.startsWith(prefix)){refresh();say(changed)}});
+  const openFile=raw=>{
+    const job=readPlanetJob(raw);
+    restore(job);
+    location.hash="planet";
+    say(tx("Dosya açıldı. Kitaplığa eklemek için kaydedin.","File opened. Save to keep a local copy."));
+  };
+  get("import").onchange=()=>{
+    const file=get("import").files[0];get("import").value="";
+    if(!file)return;
+    const error=()=>say(tx("Geçerli bir planet .gearjob dosyası seçin.","Select a valid planet .gearjob file."));
+    if(file.size>8192)return error();
+    const reader=new FileReader();
+    reader.onerror=error;
+    reader.onload=()=>{try{openFile(reader.result)}catch{error()}};
+    reader.readAsText(file);
+  };
+  refresh();
+  return openFile;
+}
+
 if (typeof document !== "undefined") {
   if (window.AndroidGearFiles && window.AndroidGearFiles.setEnglish) window.AndroidGearFiles.setEnglish(english);
   setupLanguage(document);
   setupNavigation(document);
   setupCalculator(document);
   setupMeasurement(document);
-  setupProjects(document);
-  setupPlanet(document);
+  const openPlanetFile=setupPlanet(document);
+  setupProjects(document,openPlanetFile);
+  setupPairTarget(document);
+  installBounds(document);
   document.getElementById("startup-help").hidden = true;
-  if (document.currentScript && document.currentScript.src && !window.AndroidGearFiles && location.protocol !== "file:" && "serviceWorker" in navigator) {
+  if (document.currentScript && document.currentScript.src && !window.AndroidGearFiles && !window.chrome?.webview && location.protocol !== "file:" && "serviceWorker" in navigator) {
     const manifest = document.createElement("link");
     manifest.rel = "manifest";
     manifest.href = "manifest.webmanifest";
@@ -1218,7 +1759,7 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { planetary, calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
+  module.exports = { allowedNumber, inputBounds,findPairRatio, ratioParts, readPlanetJob, fitPlanet, planetary, calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
     formatResult, diagramNote, renderDiagram, saveGearJob, readGearJob, searchKey, duplicateTitle, savedJob };
 }
 
@@ -1267,16 +1808,56 @@ function planetOutline(z,internal=false) {
   return "M"+pts.join("L")+"Z";
 }
 
+// Pointer capture keeps the angular increment continuous across the ±180° seam.
+function spinControl(svg, start) {
+  let drag;
+  const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  svg.onpointerdown=e=>{
+    if(e.button!==0 || !e.isPrimary)return;
+    const pos=point(e);
+    drag={...start(pos),pos,id:e.pointerId};
+    svg.setPointerCapture(e.pointerId);
+  };
+  function advance(e){
+    if(!drag || drag.id!==e.pointerId)return;
+    const {x,y,pos,turn}=drag,next=point(e);
+    const a=pos.x-x,b=pos.y-y,c=next.x-x,d=next.y-y;
+    if((a||b)&&(c||d))turn(Math.atan2(a*d-b*c,a*c+b*d)*180/Math.PI);
+    drag.pos=next;
+  }
+  svg.onpointermove=e=>{
+    if(!drag || !e.buttons)return;
+    const samples=e.getCoalescedEvents?.();
+    if(samples?.length)for(const sample of samples)advance(sample);
+    else advance(e);
+  };
+  svg.onpointerup=e=>{advance(e);if(e.pointerId===drag?.id)drag=null};
+  svg.onlostpointercapture=svg.onpointercancel=e=>{if(e.pointerId===drag?.id)drag=null};
+}
+
+function spinPair(svg,x1,x2,y,ratio) {
+  let angle=0;
+  svg.gearTurn=delta=>{
+    angle+=delta;
+    svg.querySelectorAll(".spin-wheel").forEach((g,i)=>g.setAttribute("transform","rotate("+(i?-angle*ratio:angle)+")"));
+  };
+  spinControl(svg,point=>{
+    const second=Math.abs(point.x-x1)>Math.abs(point.x-x2);
+    return {x:second?x2:x1,y,turn:delta=>svg.gearTurn(second?-delta/ratio:delta)};
+  });
+}
+
 function planetDrawing(model,guides,zoom) {
   const {s,p,r,n,angle,checks}=model;
-  const cx=(s+p)/2, rim=r/2+Math.max(3,r*.055);
+  const cx=(s+p)/2, rim=model.outer/(2*model.m);
   const extent=Math.max(rim,cx+p/2+1)*1.13/zoom;
   const circle=(a,cls)=>`<circle r="${a}" class="${cls}"/>`;
-  const hub=z=>circle(z*.19,"pg-hole")+circle(z*.26,"pg-detail");
-  const wheel=(z,cls)=>`<path class="${cls}" d="${planetOutline(z)}"/>`+hub(z)+
+  const hub=cls=>circle(model.bores[cls==="pg-sun"?0:1]/(2*model.m),"pg-hole");
+  const wheel=(z,cls)=>`<path class="${cls}" d="${planetOutline(z)}"/>`+hub(cls)+
     (guides?circle(z/2,"pg-pitch"):"");
   const orbit=guides?circle(cx,"pg-orbit"):"";
-  const ringPhase=(p%2?0:180/r);
+  // Align the first planet at -90°. Equal spacing then preserves phase on all pins.
+  const ringPhase=((p%2?0:180)-90*(s+r))/r;
   const planets=Array.from({length:n},(_,i)=>{
     const a=i*angle-90;
     const phase=(s*a+180*(p-1))/p;
@@ -1287,7 +1868,9 @@ function planetDrawing(model,guides,zoom) {
     <path class="pg-ring" fill-rule="evenodd" transform="rotate(${ringPhase})"
       d="M${-rim} 0a${rim} ${rim} 0 1 0 ${2*rim} 0a${rim} ${rim} 0 1 0 ${-2*rim} 0Z${planetOutline(r,true)}"/>
     ${guides?circle(r/2,"pg-pitch"):""}
-    ${orbit}${wheel(s,"pg-sun")}${planets}
+    ${orbit}<g id="pg-driver">${wheel(s,"pg-sun")}</g><g id="pg-carrier">${planets}
+      <g class="pg-arms">${Array.from({length:n},(_,i)=>`<path transform="rotate(${i*angle-90})" d="M0 0H${cx}" stroke-width="${Math.min(p,s)*.23}"/>`).join("")}</g></g>
+    ${circle(model.bores[2]/(2*model.m),"pg-output")}
     ${!checks[2]?Array.from({length:n},(_,i)=>`<g transform="rotate(${i*angle-90}) translate(${cx} 0)">${circle(p/2+1,"pg-collision")}</g>`).join(""):""}
   </svg>`;
 }
@@ -1302,6 +1885,7 @@ function setupPlanet(doc) {
   const fmt=n=>n.toLocaleString(english?"en-US":"tr-TR",{maximumFractionDigits:4,useGrouping:false});
   const icon=i=>`<i class="pg-dot pg-${colors[i]}"></i>`;
   const fields=names.map((name,i)=>`<div class="pg-field">
+    <label class="pg-lock"><input type="checkbox" id="pg-lock-${i}" aria-label="${name} · ${tx("Kilitle","Lock")}">${tx("Sabit","Lock")}</label>
     <label for="pg-${i}">${colors[i]?icon(i):""}${name}</label>
     <div><button type="button" data-step="-1" aria-label="${name} −">−</button>
     <input id="pg-${i}" value="${defaults[i]}" inputmode="${i?"numeric":"decimal"}" maxlength="12" autocomplete="off">
@@ -1309,12 +1893,51 @@ function setupPlanet(doc) {
     <small id="pg-error-${i}"></small>
   </div>`).join("");
   root.innerHTML=`<div class="pg-head"><h1 id="planet-title">${tx("Planet dişli sistemi","Planetary gear set")}</h1>
-    <span>v3.6 · ${tx("Önizleme","Preview")}</span></div>
+    <span>v3.6.0 · ${tx("Önizleme","Preview")} 4</span></div>
+  <div class="pg-toolbar">
+    <details id="pg-library">
+      <summary>${tx("Planet projelerim","Planet projects")}</summary>
+      <div class="pg-files panel">
+        <div>
+          <input id="pg-name" maxlength="80" aria-label="${tx("Proje adı","Project name")}" placeholder="${tx("Proje adı","Project name")}">
+          <button id="pg-save">${tx("Yeni kayıt","Save as new")}</button>
+          <button id="pg-export">${tx("Dışa aktar","Export")} .gearjob</button>
+          <label>${tx("Dosya aç","Import")}<input id="pg-import" type="file" accept=".gearjob,application/octet-stream,application/json"></label>
+        </div>
+        <div>
+          <input id="pg-search" type="search" aria-label="${tx("Proje ara","Search projects")}" placeholder="${tx("Proje ara","Search projects")}">
+          <select id="pg-saved" aria-label="${tx("Kayıtlı planetler","Saved planets")}"></select>
+          <button id="pg-open">${tx("Aç","Open")}</button>
+          <button id="pg-delete">${tx("Sil","Delete")}</button>
+        </div>
+        <small id="pg-damaged"></small><span id="pg-status" role="status"></span>
+      </div>
+    </details>
+    <button id="pg-undo">↶ ${tx("Geri al","Undo")}</button>
+    <button id="pg-redo">↷ ${tx("Yinele","Redo")}</button>
+  </div>
   <div class="pg-layout">
     <section class="panel pg-input"><div class="pg-row"><h2>${tx("Ölçüler","Parameters")}</h2>
       <button id="pg-reset" type="button">↺ ${tx("Sıfırla","Reset")}</button></div>
+      <div class="pg-controls">
+        <label class="pg-auto"><input id="pg-auto" type="checkbox" checked> ${tx("Otomatik Ayarla","Auto adjust")}</label>
+        <label for="pg-mode">${tx("Halka dış çapı","Ring outside diameter")} · mm</label>
+        <div class="pg-target">
+          <select id="pg-mode">
+            <option value="free">${tx("Sınırsız","Unrestricted")}</option>
+            <option value="max">${tx("En fazla","At most")}</option>
+            <option value="exact">${tx("Tam","Exact")}</option>
+          </select>
+          <input id="pg-target" aria-label="${tx("Hedef çap (mm)","Target diameter (mm)")}" inputmode="decimal" value="50" disabled>
+        </div>
+      </div>
       ${fields}
-      <button type="button" id="pg-match" hidden></button>
+      <details class="pg-options"><summary>${tx("İleri ayarlar","Advanced settings")}</summary>
+        <label><input type="checkbox" id="pg-manual"> ${tx("Elle düzenle","Manual adjustment")}</label>
+        ${[tx("Halka eti","Rim wall"),tx("Tek yan boşluk","Radial allowance"),tx("Güneş mili Ø","Sun bore Ø"),tx("Planet pimi Ø","Pin bore Ø"),tx("Taşıyıcı çıkışı Ø","Output bore Ø")].map((label,i)=>
+          `<label>${label} (mm)<input id="pg-${["wall","clearance","shaft","pin","output"][i]}" inputmode="decimal" value="${[2,0,6,4,8][i]}"></label>`).join("")}
+        <small>${tx("Kesikli merkez dairesi, ayrı düzlemdeki taşıyıcı çıkışıdır. Hedefe montaj boşluğu dahil edilmez. Otomatik modül en çok 9 ondalıkla gösterilir.","The dashed centre is the output on a separate plane. The target excludes the radial allowance. Auto module shown to 9 decimals.")}</small>
+      </details>
       <div class="pg-type">${tx("Düz dişli · 20° basınç açısı","Spur gears · 20° pressure angle")}<br>${tx("Profil kaydırması yok","No profile shift")}</div>
     </section>
     <section class="pg-canvas">
@@ -1322,8 +1945,18 @@ function setupPlanet(doc) {
         <button id="pg-out" aria-label="${tx("Uzaklaştır","Zoom out")}">−</button>
         <button id="pg-fit" title="${tx("Sığdır","Fit")}">100%</button>
         <button id="pg-in" aria-label="${tx("Yakınlaştır","Zoom in")}">+</button></div></div>
-      <div class="pg-stage"><div id="pg-art" role="img"></div></div>
+      <div class="pg-stage"><div id="pg-note" role="status"></div><div id="pg-art" role="img"></div></div>
+      <div class="pg-motion">
+        <button id="pg-play">▶ ${tx("Oynat","Play")}</button>
+        <button id="pg-reverse" aria-pressed="false" title="${tx("Yönü değiştir","Reverse direction")}">↻</button>
+        <select id="pg-speed" aria-label="${tx("Dönüş hızı","Speed")}">
+          <option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+        </select>
+        <button id="pg-dock" aria-pressed="false">${tx("Üste sabitle","Pin")}</button>
+        <button id="pg-full" aria-pressed="false" title="${tx("Tam ekran","Full screen")}">⛶</button>
+      </div>
       <div class="pg-legend">${[tx("Güneş","Sun"),tx("Planet","Planet"),tx("Halka","Ring")].map((n,i)=>`<span>${icon(i+1)}${n}</span>`).join("")}
+        <label><input type="checkbox" id="pg-arms"> ${tx("Taşıyıcı","Carrier")}</label>
         <label><input type="checkbox" id="pg-guides" checked> ${tx("Bölüm daireleri","Pitch circles")}</label>
       </div>
     </section>
@@ -1332,76 +1965,365 @@ function setupPlanet(doc) {
         <strong id="pg-ratio" aria-live="polite"></strong>
         <div class="pg-config">${tx("Güneş giriş · Taşıyıcı çıkış","Sun input · Carrier output")}<br>${tx("Halka sabit","Ring fixed")}</div>
         <dl id="pg-stats"></dl>
+        <details id="pg-compare"><summary>${tx("Düzenleri karşılaştır","Compare designs")}</summary><div id="pg-choices"></div></details>
       </section>
       <section class="panel"><h2>${tx("Yerleşim kontrolleri","Assembly checks")}</h2><div id="pg-checks" role="status"></div></section>
     </div>
   </div>
-  <p class="pg-foot">${tx("Şematik görünüm. Mil delikleri ve halka et kalınlığı temsilidir. Bu önizleme projeye kaydedilmez.",
-  "Schematic view. Bores and rim thickness are illustrative. This preview is not saved to projects.")}</p>`;
+  <p class="pg-foot">${tx("Dış Ø = bölüm Ø + 2,5 × modül + 2 × halka eti. Diş profili ve taşıyıcı temsilidir. Üretim toleransları kontrol edilmedi.",
+  "Outside Ø = pitch Ø + 2.5 × module + twice the wall. Tooth and carrier schematic only. Manufacturing tolerances unchecked.")}</p>`;
   const get=id=>doc.getElementById("pg-"+id);
   const inputs=defaults.map((_,i)=>get(i));
-  let zoom=1;
-  function update(){
-    const d=planetary(inputs.map(e=>e.value));
-    inputs.forEach((e,i)=>{
-      const bad=!!d.invalid && d.invalid[i];
-      e.setAttribute("aria-invalid",String(bad));
-      e.setAttribute("aria-describedby","pg-error-"+i);
-      get("error-"+i).textContent=!bad?"":i===0?tx("0,01–100 mm girin.","Enter 0.01–100 mm."):
-        (i===4?"2–12":"3–240")+tx(" arasında tam sayı girin."," • enter a whole number.");
-    });
-    const art=get("art"), match=get("match");
-    match.hidden=true;
+  const keys=planetSizes;
+  const all=inputs.concat(keys.map(get));
+  const art=get("art");
+  const precise=n=>n.toLocaleString(english?"en-US":"tr-TR",{maximumFractionDigits:9,useGrouping:false});
+  const reasons=[tx("Eşmerkezlilik","Concentricity"),tx("Eşit aralıklı montaj","Equal spacing"),
+    tx("Planetlerin sığması","Planet spacing"),tx("Halka dış çapı","Ring outside diameter"),tx("Deliklerin sığması","Bore fit")];
+  let zoom=1, angle=0, model, stale=false, exactModule, editing;
+  let frame,previousTime,turnScene,direction=1;
+  const canvas=root.querySelector(".pg-canvas");
+  function stop(){
+    cancelAnimationFrame(frame);
+    frame=previousTime=null;
+    get("play").textContent="▶ "+tx("Oynat","Play");
+  }
+  function animate(time){
+    if(doc.hidden || root.hidden || stale){stop();return}
+    const dt=previousTime==null?0:Math.min(80,time-previousTime);
+    previousTime=time;
+    turnScene(direction*dt*.09*Number(get("speed").value));
+    frame=requestAnimationFrame(animate);
+  }
+  get("play").onclick=()=>{
+    if(frame!=null){stop();return}
+    get("play").textContent="Ⅱ "+tx("Duraklat","Pause");
+    frame=requestAnimationFrame(animate);
+  };
+  get("reverse").onclick=()=>{
+    direction*=-1;
+    get("reverse").textContent=direction>0?"↻":"↺";
+    get("reverse").setAttribute("aria-pressed",direction<0);
+  };
+  get("arms").onchange=()=>canvas.classList.toggle("show-arms",get("arms").checked);
+  art.addEventListener("pointerdown",stop,true);
+  get("dock").onclick=()=>{
+    const pinned=canvas.classList.toggle("pg-pinned");
+    get("dock").setAttribute("aria-pressed",pinned);
+    get("dock").textContent=pinned?tx("Bırak","Unpin"):tx("Üste sabitle","Pin");
+  };
+  function expand(active){
+    canvas.classList.toggle("pg-fullscreen",active);
+    doc.body.classList.toggle("pg-expanded",active);
+    get("full").textContent=active?"✕":"⛶";
+    get("full").setAttribute("aria-pressed",active);
+    get("full").title=active?tx("Kapat","Close"):tx("Tam ekran","Full screen");
+  }
+  get("full").onclick=async()=>{
+    if(canvas.classList.contains("pg-fullscreen")){
+      if(doc.fullscreenElement===canvas)await doc.exitFullscreen();
+      expand(false);return;
+    }
+    expand(true);
+    try{await canvas.requestFullscreen()}catch{/* WebView uses the fixed viewport fallback. */}
+  };
+  doc.addEventListener("fullscreenchange",()=>expand(doc.fullscreenElement===canvas));
+  doc.addEventListener("keydown",e=>{if(e.key==="Escape")expand(false)});
+  window.addEventListener("hashchange",()=>{if(root.hidden){stop();expand(false)}});
+  window.addEventListener("hostpause",stop);
+  doc.addEventListener("visibilitychange",()=>{if(doc.hidden)stop()});
+  const past=[],future=[];
+  let restoring=false,currentState,coalescing,proposals;
+  function snapshot(){
+    return {
+      schema:planetFormat,name:get("name").value.trim()||tx("Planet sistemi","Planet set"),
+      teeth:model.chosen.slice(1).map(String),module:model.exactModule.map(String),
+      sizes:keys.map(k=>{
+        const units=planetUnits(get(k).value);
+        if(k==="target" && !(units>0 && units<=8000*planetUnit))return "50";
+        return (units/planetUnit).toFixed(9).replace(/\.?0+$/,"");
+      }),
+      locks:inputs.map((_,i)=>get("lock-"+i).checked),mode:get("mode").value,manual:get("manual").checked
+    };
+  }
+  function historyButtons(){
+    get("undo").disabled=!stale && !past.length;
+    get("redo").disabled=stale || !future.length;
+    get("save").disabled=get("export").disabled=get("play").disabled=stale;
+  }
+  function remember(field){
+    const next={...snapshot(),name:get("name").value,last:lastEdited};
+    if(!restoring && currentState && JSON.stringify(currentState)!==JSON.stringify(next)){
+      if(!field || field!==coalescing)past.push(currentState);
+      if(past.length>60)past.shift();
+      future.length=0;
+      coalescing=field;
+    }
+    currentState=next;
+    historyButtons();
+  }
+  function restore(state,fromHistory=false){
+    ratioTool.close();
+    stop();
+    coalescing=editing=null;
+    exactModule=state.module.map(Number);
+    const [q,d]=exactModule;
+    inputs[0].value=precise(q/d/planetUnit);
+    state.teeth.forEach((v,i)=>inputs[i+1].value=v);
+    state.sizes.forEach((v,i)=>get(keys[i]).value=english?v:v.replace(".",","));
+    state.locks.forEach((v,i)=>get("lock-"+i).checked=v);
+    get("mode").value=state.mode;
+    get("manual").checked=state.manual;
+    get("auto").checked=!state.manual;
+    get("name").value=state.name;
+    restoring=fromHistory;
+    try{update(state.last??-1)}
+    finally{restoring=false}
+  }
+  get("undo").onclick=()=>{
+    if(stale){restore(currentState,true);return}
+    if(!past.length)return;
+    future.push(currentState);restore(past.pop(),true);
+  };
+  get("redo").onclick=()=>{
+    if(stale || !future.length)return;
+    past.push(currentState);restore(future.pop(),true);
+  };
+  get("name").oninput=()=>{currentState.name=get("name").value;get("status").textContent=""};
+  const openPlanetFile=setupPlanetLibrary(doc,get,tx,snapshot,restore);
+  function compare(){
+    const box=get("choices");
+    box.replaceChildren();
+    if(stale || !get("compare").open || !proposals)return;
+    const {values,options}=proposals;
+    const choices=[];
+    const add=(result,title)=>{
+      if(!result.valid)return;
+      choices.push(result);
+      const button=doc.createElement("button");
+      button.disabled=result===model;
+      const heading=doc.createElement("b");
+      const standard=metricModules.includes(result.m);
+      heading.textContent=title+(standard?" · "+tx("Standart","Standard"):"");
+      const details=doc.createElement("span");
+      details.textContent="m "+precise(result.m)+" · "+[result.s,result.p,result.r].join("/")+
+        " × "+result.n+" · Ø "+fmt(result.outer)+" mm · "+fmt(result.ratio)+":1"+
+        (Math.min(result.p,result.s)<18?tx(" · Kesilme riski"," · Undercut risk"):"");
+      button.append(heading,details);
+      button.onclick=()=>{
+        exactModule=result.exactModule;
+        result.chosen.forEach((v,i)=>inputs[i].value=precise(v));
+        const last=options.last;
+        update(last);
+        get("note").textContent=tx("Seçilen düzen uygulandı. Geri alabilirsiniz.","Applied. You can undo this choice.");
+      };
+      box.append(button);
+    };
+    add(model,tx("Mevcut","Current"));
+    for(const [strategy,title] of [["standard",tx("Katalog","Catalogue")],
+      ["target",options.mode==="free"?tx("Yakın düzen","Nearby set"):tx("Hedefe yakın","Close to target")],
+      ["balanced",tx("Dengeli","Balanced")]]){
+      if(choices.length>=3)break;
+      add(fitPlanet(values,{...options,strategy,exclude:choices}),title);
+    }
+    if(choices.length===1)box.append(tx("Bu sınırlarla başka öneri yok.","No further suggestions within these limits."));
+  }
+  get("compare").ontoggle=compare;
+  function draw(){
     get("fit").textContent=Math.round(zoom*100)+"%";
     get("out").disabled=zoom<=.5;
     get("in").disabled=zoom>=2;
-    get("ratio").textContent=d.valid?fmt(d.ratio)+" : 1":"—";
-    get("stats").textContent="";
-    if(d.invalid){
-      art.textContent=get("checks").textContent=tx("İşaretli değerleri düzeltin.","Correct the highlighted values.");
-      art.removeAttribute("aria-label");
+    const {s,p,r,n,ratio}=model;
+    const previous=tx("Önceki geçerli sonuç","Previous valid result");
+    art.setAttribute("aria-label",(stale?previous+" · ":"")+s+" / "+p+" / "+r+" · "+n+tx(" planet"," planets"));
+    art.innerHTML=planetDrawing(model,get("guides").checked,zoom)+
+      (stale?`<span class="pg-invalid">${previous}</span>`:"");
+    const svg=art.querySelector("svg");
+    function turn(delta){
+      angle+=delta;
+      const carrier=angle/ratio;
+      get("driver").setAttribute("transform","rotate("+angle+")");
+      get("carrier").setAttribute("transform","rotate("+carrier+")");
+      for(const wheel of svg.querySelectorAll("use"))
+        wheel.setAttribute("transform","rotate("+(-(angle-carrier)*s/p)+")");
+    }
+    turnScene=turn;
+    turn(0);
+    spinControl(svg,()=>({x:0,y:0,turn}));
+  }
+
+  // A free automatic axis may grow to fit a bore. With fixed geometry, reject
+  // a bore that reaches a tooth root or the neighbouring output/pin circle.
+  for(const key of ["shaft","pin","output"]){
+    get(key).planetFits=text=>{
+      if(!model||stale)return true;
+      const fixed=i=>get("manual").checked||get("lock-"+i).checked;
+      if(!fixed(0))return true;
+      const [q,d]=model.exactModule;
+      const value=planetUnits(text);
+      if(key==="shaft")return !fixed(1)||2*value*d<q*(2*model.s-5);
+      if(key==="pin"&&fixed(2)&&2*value*d>=q*(2*model.p-5))return false;
+      const other=planetUnits(get(key==="output"?"pin":"output").value);
+      return !fixed(1)||!fixed(2)||(value+other)*d<q*(model.s+model.p);
+    };
+  }
+  const ratioTool=targetPanel(doc,"pg",root.querySelector(".pg-controls"),options=>{
+    const settings={...options,exactModule,mode:get("mode").value,
+      locks:inputs.map((_,i)=>get("lock-"+i).checked)};
+    keys.forEach(k=>settings[k]=get(k).value);
+    const result=fitPlanet(inputs.map(el=>el.value),settings);
+    if(!result.valid)return null;
+    result.current=!stale && result.chosen.every((v,i)=>v===model.chosen[i]);
+    result.risk=Math.min(result.s,result.p)<18;
+    return result;
+  },result=>{
+    stop();
+    exactModule=result.exactModule;
+    result.chosen.forEach((v,i)=>inputs[i].value=precise(v));
+    update();
+  });
+  get("ratio-teeth").addEventListener("click",()=>{if(stale)update()});
+  function updateSteps(){
+    inputs.forEach((field,i)=>{
+      const v=parseDecimal(field.value);
+      for(const btn of field.parentElement.querySelectorAll("button[data-step]")){
+        const next=precise(v+Number(btn.dataset.step)*(i?1:.25));
+        btn.disabled=!allowedNumber(next,inputBounds[field.id]);
+        if(btn.disabled || get("manual").checked || stale || i===0 || i===4)continue;
+        // Concentricity alone imposes tighter physical bounds than the storage format.
+        const lo=[0,3,3,9],hi=[0,234,118,240];
+        if(+next<lo[i]||+next>hi[i])btn.disabled=true;
+      }
+    });
+  }
+
+  let lastEdited=-1;
+  function update(last=-1,field=null){
+    lastEdited=last;
+    // Re-evaluate the whole edit against its starting point, not a half-typed number.
+    if(!field || editing?.field!==field)
+      editing={field,values:inputs.map(e=>e.value),exactModule};
+    const values=editing.values.slice();
+    if(last>=0)values[last]=inputs[last].value;
+    const mode=get("mode").value,manual=!get("auto").checked;
+    get("target").disabled=mode==="free";
+    const locks=inputs.map((_,i)=>get("lock-"+i).checked);
+    const options={mode,locks,last,manual,exactModule:last===0 && field?null:editing.exactModule};
+    keys.forEach(k=>options[k]=get(k).value);
+    const previewOnly=ratioTool.active() && !restoring;
+    const d=fitPlanet(values,previewOnly?{...options,manual:true,envelope:ratioTool.limit()}:options);
+    const note=get("note");
+    get("status").textContent="";
+    stale=!d.chosen;
+    note.classList.toggle("pg-warning",stale);
+    all.forEach((e,i)=>{
+      const bad=!!d.invalid?.[i];
+      e.setAttribute("aria-invalid",String(bad));
+      if(i<5)get("error-"+i).textContent=!bad?"":i===0?tx("0,01–100 mm girin.","Enter 0.01–100 mm."):
+        (i===4?"2–12":"3–240")+tx(" arasında tam sayı girin."," • enter a whole number.");
+    });
+    get("compare").hidden=stale||manual;
+    proposals={values,options};
+    if(stale){
+      if(last===0)exactModule=null;
+      stop();historyButtons();updateSteps();ratioTool.refresh();
+      get("ratio").textContent="—";
+      get("stats").textContent="";
+      const errors=[];
+      if(previewOnly){
+        const offer=!get("ratio-apply").hidden;
+        note.textContent=offer?tx("Öneriyi uygulayın veya ölçüleri değiştirin.","Apply the suggestion or change dimensions."):
+          tx("Alanı ve kilitleri kontrol edin.","Check the envelope and locks.");
+        get("checks").textContent=note.textContent;
+        draw();
+        return;
+      }
+      if(d.invalid){
+        if(d.invalid.slice(6).some(Boolean))root.querySelector(".pg-options").open=true;
+        errors.push(tx("İşaretli değerleri düzeltin. Hedef 0–8000, diğer ölçüler 0–1000 mm. Et ve hedef sıfır olamaz. En çok 9 ondalık basamak.","Check highlighted values. Target 0–8000, other sizes 0–1000 mm. Positive wall and target required. Up to 9 decimals."));
+      }else{
+        const b=d.basic;
+        if(!d.failures[0])errors.push(tx("Halka = güneş + 2 × planet. Gereken diş: ","Ring = sun + 2 × planet. Required teeth: ")+b.required);
+        if(!d.failures[1])errors.push(tx("Güneş ve halka toplamı planet adedine tam bölünmeli.","The tooth sum must divide evenly by planet count."));
+        if(!d.failures[2])errors.push(tx("Planetler temas ediyor. Adedi azaltın.","Planets touch or overlap. Reduce count."));
+        if(!d.failures[3])errors.push(tx("Dış çap hedefe uymuyor. Hedefi değiştirin veya modülü serbest bırakın.","Outside diameter misses target. Change target or unlock module."));
+        if(!d.failures[4])errors.push(tx("Delikleri küçültün veya modülü büyütün.","Reduce bores or increase module."));
+        if(!manual && !d.failures[3] && planetUnits(options.target)<=2*planetUnits(options.wall)){
+          errors.unshift(tx("Hedef, halka etinin iki katından büyük olmalı.","Target must exceed twice the rim wall."));
+        }
+        if(!manual && locks.some(Boolean)){
+          const free=fitPlanet(values,{...options,locks:[]});
+          if(free.chosen) errors.unshift(tx("Şu kilitleri açın: ","Unlock: ")+names.filter((_,i)=>locks[i]&&free.changed[i]).join(", ")+".");
+        }
+      }
+      note.textContent=tx("Çözüm yok. ","No solution. ")+errors.join(" ");
+      get("checks").textContent=note.textContent;
+      note.textContent=tx("Çözüm yok. ","No solution. ")+errors[0];
+      draw();
       return;
     }
-    const {checks,required,s,p,r,n,angle,radius,gap,diameters}=d;
-    const gapText=gap!==0 && Math.abs(gap)<.0001?"< "+fmt(.0001):fmt(Math.abs(gap));
-    if(!checks[0] && required<=240){
-      match.hidden=false;
-      match.textContent=tx("Halkayı "+required+" dişe ayarla","Set ring to "+required+" teeth");
-      match.onclick=()=>{inputs[3].value=required;update()};
-    }
+    model=d;
+    exactModule=d.exactModule;
+    const changes=[];
+    d.changed.forEach((changed,i)=>{
+      if(i!==last)inputs[i].value=changed?precise(d.chosen[i]):values[i];
+      if(changed)changes.push(names[i]+" "+values[i]+" → "+inputs[i].value);
+    });
+    const why=reasons.filter((_,i)=>!d.initialChecks[i]);
+    if(d.changed[0] && metricModules.includes(d.m))why.push(tx("standart modül","standard module"));
+    if(d.changed[4] && d.n<Number(values[4]) && !d.initialChecks[2])
+      why.splice(0,why.length,values[4]+tx(" planet sığmadı"," planets did not fit"));
+    note.textContent=changes.length?(why.join(", ")||tx("Yerleşim","Layout"))+" · "+changes.join(" · "):
+      tx("Döndürmek için çizimi sürükleyin.","Drag the drawing to rotate.");
+    get("ratio").textContent=fmt(d.ratio)+" : 1";
+    const {s,p,r,n,angle:step,radius,gap,diameters}=d;
     const metrics=[
       [tx("Güneş Ø","Sun Ø"),diameters[0]],[tx("Planet Ø","Planet Ø"),diameters[1]],
       [tx("Halka Ø","Ring Ø"),diameters[2]],[tx("Yörünge yarıçapı","Orbit radius"),radius]];
-    get("stats").innerHTML=`<dt class="pg-caption">${tx("Bölüm çapları","Pitch diameters")}</dt>`+
-      metrics.map(([name,v],i)=>`<div><dt>${i<3?icon(i+1):""}${name}</dt><dd>${fmt(v)} mm</dd></div>`).join("");
+    const row=(name,value,id="")=>`<div><dt>${name}</dt><dd id="pg-${id}">${precise(value)} mm</dd></div>`;
+    get("stats").innerHTML=row(tx("Fiziksel dış Ø","Outside Ø"),d.outer,"outer")+
+      row(tx("Gereken alan Ø","Envelope Ø"),d.space,"space")+
+      `<dt class="pg-caption">${tx("Bölüm çapları","Pitch diameters")}</dt>`+
+      metrics.map(([name,v],i)=>row((i<3?icon(i+1):"")+name,v,"dim-"+i)).join("");
     const notes=[
-      [tx("Eşmerkezlilik","Concentricity"),checks[0]?r+" = "+s+" + 2 × "+p:
-        tx("Halka "+required+" diş olmalı.","Ring requires "+required+" teeth.")+(required>240?tx(" Güneşi veya planeti küçültün."," Reduce sun or planet teeth."):"")],
-      [tx("Eşit aralıklı montaj","Equal spacing"),checks[1]?fmt(angle)+"° · ("+s+" + "+r+") / "+n+" = "+(s+r)/n:
-        tx("Diş toplamı "+(s+r)+", "+n+" ile tam bölünmüyor.","Tooth sum "+(s+r)+" is not divisible by "+n+".")],
-      [tx("Planetler arası boşluk","Planet clearance"),checks[2]?gapText+" mm":
-        (gap===0?tx("Diş uçları temas ediyor.","Tooth tips touch."):gapText+tx(" mm çakışma."," mm overlap."))+tx(" Planet adedini azaltın."," Use fewer planets.")]];
-    get("checks").innerHTML=notes.map(([name,note],i)=>`<div class="pg-check ${checks[i]?"":"pg-fail"}">
-      <b>${checks[i]?"✓":"!"}</b><div>${name}<small>${note}</small></div></div>`).join("")+
+      [reasons[0],r+" = "+s+" + 2 × "+p],
+      [reasons[1],fmt(step)+"° · ("+s+" + "+r+") / "+n+" = "+(s+r)/n],
+      [tx("Planetler arası boşluk","Planet clearance"),(gap<.0001?"< "+fmt(.0001):fmt(gap))+" mm"]];
+    get("checks").innerHTML=notes.map(([name,note])=>`<div class="pg-check">
+      <b>✓</b><div>${name}<small>${note}</small></div></div>`).join("")+
       (Math.min(s,p)<18?`<small class="pg-risk">${tx("18 dişin altında diş dibi kesilmesi riski var.","Undercut risk below 18 teeth.")}</small>`:"");
-    art.setAttribute("aria-label",s+" / "+p+" / "+r+" · "+n+tx(" planet"," planets"));
-    art.innerHTML=planetDrawing(d,get("guides").checked,zoom)+
-      (d.valid?"":`<span class="pg-invalid">${tx("Yerleşim uygun değil","Invalid layout")}</span>`);
+    draw();remember(field);updateSteps();ratioTool.refresh();compare();
   }
-  inputs.forEach((field,i)=>{
-    field.oninput=update;
-    for(const btn of field.parentElement.querySelectorAll("button")){
+  all.forEach((field,i)=>{
+    field.oninput=()=>update(i<5?i:-1,field);
+    field.onblur=()=>{editing=coalescing=null};
+    if(i>=5)return;
+    get("lock-"+i).onchange=()=>update(lastEdited);
+    for(const btn of field.parentElement.querySelectorAll("button[data-step]")){
       btn.onclick=()=>{
+        if(btn.disabled)return;
         const v=parseDecimal(field.value);
-        field.value=fmt((Number.isFinite(v)?v:defaults[i])+Number(btn.dataset.step)*(i?1:.25));
-        update();
+        field.value=precise((Number.isFinite(v)?v:defaults[i])+Number(btn.dataset.step)*(i?1:.25));
+        if(i===0)exactModule=null;
+        update(i);
       };
     }
   });
-  get("reset").onclick=()=>{inputs.forEach((e,i)=>e.value=defaults[i]);zoom=1;get("guides").checked=true;update()};
-  get("guides").onchange=update;
-  get("out").onclick=()=>{zoom=Math.max(.5,zoom-.25);update()};
-  get("in").onclick=()=>{zoom=Math.min(2,zoom+.25);update()};
-  get("fit").onclick=()=>{zoom=1;update()};
+  get("auto").onchange=()=>{get("manual").checked=!get("auto").checked;update()};
+  get("manual").onchange=()=>{get("auto").checked=!get("manual").checked;update()};
+  get("mode").onchange=()=>update();
+  get("reset").onclick=()=>{
+    ratioTool.close();get("ratio-value").value="4:1";get("ratio-limit").value="";
+    stop();canvas.classList.remove("show-arms");
+    all.forEach(e=>e.value=e.defaultValue);
+    root.querySelectorAll("input[type=checkbox]").forEach(e=>e.checked=e.defaultChecked);
+    get("speed").value="1";if(direction<0)get("reverse").click();
+    get("mode").value="free";zoom=1;angle=0;exactModule=null;update();
+  };
+  get("guides").onchange=draw;
+  get("out").onclick=()=>{zoom=Math.max(.5,zoom-.25);draw()};
+  get("in").onclick=()=>{zoom=Math.min(2,zoom+.25);draw()};
+  get("fit").onclick=()=>{zoom=1;draw()};
   update();
+  return openPlanetFile;
 }

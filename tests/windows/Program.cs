@@ -159,6 +159,48 @@ internal static class Program
         Set("txtTeeth", "20");
         Calculate();
         Require(Exportable() && Message() == "", "Standard spur should allow DXF.");
+        bool CanPaste(TextBox box, string text)
+        {
+            box.SelectAll();
+            var args = new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText, text), false, DataFormats.UnicodeText);
+            box.RaiseEvent(args);
+            return !args.CommandCancelled;
+        }
+        Require(!CanPaste(window.txtTeeth,"-1") && !CanPaste(window.txtTeeth,"20.5") &&
+            !CanPaste(window.txtTeeth,"2001") && CanPaste(window.txtTeeth,"2000"), "Single tooth bounds");
+        Require(CanPaste(window.txtShift,"-0,2") && !CanPaste(window.txtShift,"-0,51"),"Profile shift bounds");
+        Require(CanPaste(window.txtBore,"34") && !CanPaste(window.txtBore,"35"), "Bore root boundary");
+        Require(!CanPaste(workshop.PlanMin,"301") && !CanPaste(workshop.MeasureAngle,"45"), "Workshop bounds");
+        Click(window.btnPlay);
+        Require(window.btnPlay.Content.ToString()!.Contains("Duraklat"),"Native animation did not start");
+        Click(window.btnPlay);
+        Require(window.btnPlay.Content.ToString()!.Contains("Oynat"),"Native animation did not stop");
+        Console.WriteLine("PASS native bounds, signed shift, bore geometry and single play/pause.");
+        if (Environment.GetEnvironmentVariable("GEAR_RENDER") is { } screens)
+        {
+            Directory.CreateDirectory(screens);
+            void Render(string name)
+            {
+                var element=(FrameworkElement)window.Content;
+                var size=new Size(1390,880);
+                element.Measure(size);
+                element.Arrange(new Rect(size));
+                element.UpdateLayout();
+                var image=new System.Windows.Media.Imaging.RenderTargetBitmap(1390,880,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                image.Render(element);
+                var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                using var file=File.Create(Path.Combine(screens,name+".png"));
+                encoder.Save(file);
+            }
+            Render("native-single");
+            Click(window.btnWorkshopTab);
+            Render("native-workshop");
+            Click(window.btnTheme);
+            Render("native-light");
+            Click(window.btnTheme);
+            Click(window.btnSingleTab);
+        }
         foreach (string input in new[] { "20,5", "10.000", "0", "", "1e2" })
         {
             Set("txtTeeth", input);

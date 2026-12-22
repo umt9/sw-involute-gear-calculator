@@ -2,8 +2,8 @@
 
 // Keep one coherent build until all tabs running the previous build close.
 const prefix = "disli:" + self.registration.scope + ":";
-const version = prefix + "3.6.0-preview-1";
-const files = ["index.html", "app.js", "theme.js", "style.css", "manifest.webmanifest",
+const version = prefix + "3.6.0-preview-4";
+const files = ["index.html", "app.js", "shell.js", "theme.js", "style.css", "manifest.webmanifest",
   "gear-192.png", "gear-512.png"].map(path => new URL(path, self.registration.scope).href);
 
 self.addEventListener("install", event => {

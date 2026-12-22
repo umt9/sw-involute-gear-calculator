@@ -289,9 +289,11 @@ const timeout = setTimeout(() => {
   assert.equal(await evaluate('document.querySelector("#gear-diagram").style.transform'),"scale(1.25)");
   await click('[data-zoom="0"]');
   await field("#teeth-1","20,5");
-  assert.equal(await evaluate("document.querySelector('#download-csv').disabled"),true);
+  assert.equal(await evaluate("document.querySelector('#download-csv').disabled"),false);
+  assert.equal(await value("teeth-1"),"20");
+  await field("#teeth-1","24");
   await click("#undo"); assert.equal(await value("teeth-1"),"20");
-  await click("#redo"); assert.equal(await value("teeth-1"),"20,5");
+  await click("#redo"); assert.equal(await value("teeth-1"),"24");
   await click('[data-preset="reduction"]');
   await click("#projects summary");
   await field("#project-name","Redüktör");
@@ -405,9 +407,10 @@ const timeout = setTimeout(() => {
     }
   }
   console.log("PASS English CSV, adjustments and both pages at five widths");
+  const beforeFraction=await value("teeth-1");
   await field("#teeth-1","20.5");
-  assert.match(await evaluate('document.querySelector("#form-error").textContent'), /whole pinion/);
-  assert.ok(await evaluate('document.querySelector(".ratio-base").hidden'));
+  assert.equal(await value("teeth-1"),beforeFraction);
+  assert.ok(await evaluate('!document.querySelector(".ratio-base").hidden'));
   console.log("PASS English and validation");
   const raw = await evaluate(`(() => {
     const key = "disli.v1.library";

@@ -136,8 +136,8 @@ public partial class WorkshopControl : UserControl
         ModuleGrid.ItemsSource = rows;
         ModuleGrid.SelectedItem = rows.Find(row => row.Candidate == selected) ?? rows.FirstOrDefault();
         string estimate = F(WorkshopEngine.EstimateModule(m.Teeth, m.Diameter));
-        MeasureSummary.Text = L($"Ölçüden hesaplanan modül {estimate} mm. Δ = beklenen çap − ölçülen çap.",
-            $"Module from measurement {estimate} mm. Δ = expected diameter − measured diameter.");
+        MeasureSummary.Text = L($"Standart, profil kaydırmasız dış düz dişli · Tahmini modül {estimate} mm. Δ = beklenen çap − ölçülen çap.",
+            $"Standard unshifted external spur gear · Estimated module {estimate} mm. Δ = expected diameter − measured diameter.");
         if (!rows.Any(row => row.Candidate.WithinTolerance))
             MeasureSummary.Text += L(" Listelenen modüller tolerans dışında.", " The listed modules are outside the tolerance.");
     }
@@ -532,8 +532,9 @@ public partial class WorkshopControl : UserControl
 
     private void RefreshLanguage()
     {
+        PlanAdjustments.Header = L("İleri ayarlar · x₁ pinyon profil kaydırmasıdır", "Advanced · x₁ is the pinion profile shift");
         ShelfSave.Content = L("Projeye kaydet", "Save project");
-        ManageProjects.Content = L("Projelerim", "My projects");
+        ManageProjects.Content = L("Kayıtları yönet", "Manage records");
         ShelfA.Content = L("A’ya aç", "Open A");
         ShelfB.Content = L("B’ye aç", "Open B");
         ShelfTitle.ToolTip = L("Proje adı", "Project name");
@@ -591,7 +592,7 @@ public partial class WorkshopControl : UserControl
                 Header = label,
                 Binding = new Binding(property),
                 Width = new DataGridLength(1, DataGridLengthUnitType.Star),
-                MinWidth = 40
+                MinWidth = Math.Max(72, label.Length * 8 + 26)
             });
         }
     }
