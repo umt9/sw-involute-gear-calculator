@@ -18,7 +18,10 @@
 
   // Keep each library on its original page, including its existing selection and undo state.
   function pageChanged() {
-    const temporary = !byId("single").hidden || !byId("workshop").hidden;
+    const temporary = !byId("single").hidden || !byId("workshop").hidden || !byId("rpm").hidden;
+    if (!byId("rpm").hidden) {
+      document.querySelector('.tool-nav a[href="#workshop"]').setAttribute("aria-current","page");
+    }
     document.body.classList.toggle("temporary-page", temporary);
     if (window.chrome?.webview) {
       window.chrome.webview.postMessage(document.querySelector(".tool-page:not([hidden])").id);
@@ -41,6 +44,79 @@
   window.addEventListener("hashchange", pageChanged);
   pageChanged();
 
+  function setupSpeedTool() {
+    const bySpeed = byId("rpm-by-speed"), byRatio = byId("rpm-by-ratio");
+    const unit = text(" dev/dk", " rpm");
+    const format = value => value.toLocaleString(english ? "en-US" : "tr-TR", {
+      maximumSignificantDigits: 10, useGrouping: false
+    });
+    let derive = false;
+    function calculate() {
+      const planet = byId("rpm-kind").value === "pg";
+      const input = byId("rpm-in").value.trim();
+      const desired = byId("rpm-out").value.trim();
+      const entered = byId("rpm-ratio").value.trim();
+      const result = document.calculateRatioSpeeds(entered, input, derive ? desired : "");
+      const goal = derive ? result.targetGoal : entered;
+      const ratio = ratioParts(goal)?.value;
+      const output = derive ? parseDecimal(desired) : result.outputRpm;
+      const valid = Number.isFinite(ratio) && ratio > 0 && parseDecimal(input) > 0 &&
+        Number.isFinite(output) && output > 0;
+      const possible = valid && (!planet || ratio > 2);
+      byId("rpm-source").textContent = planet ? text("Güneş", "Sun") : text("Pinyon", "Pinion");
+      byId("rpm-driven").textContent = planet ? text("Taşıyıcı", "Carrier") : text("Çark", "Gear");
+      byId("rpm-value-in").textContent = parseDecimal(input) > 0 ? format(parseDecimal(input)) + unit : "—";
+      byId("rpm-value-out").textContent = valid ? format(output) + unit : "—";
+      byId("rpm-value-ratio").textContent = valid ? format(ratio) + " : 1" : "—";
+      byId("rpm-direction").textContent = !valid ? "" : planet ?
+        text("↻  ↻   Aynı yönde", "↻  ↻   Same direction") : text("↻  ↺   Ters yönde", "↻  ↺   Opposite directions");
+      byId("rpm-hint").textContent = planet ?
+        text("Halka sabit, güneş giriş, taşıyıcı çıkış.", "Fixed ring, sun input, carrier output.") :
+        derive ? text("Pinyon giriş, çark çıkış.", "Pinion input, gear output.") :
+          text("Pinyon giriş, çark çıkış. 2,5 veya 5:2 yazabilirsiniz.", "Pinion input, gear output. Enter 2.5 or 5:2.");
+      byId("rpm-note").textContent = !valid ?
+        text("Pozitif bir devir ve oran girin.", "Enter positive speeds and a positive ratio.") :
+        !possible ? text("Bu planet düzeninde oran 2:1’den büyük olmalıdır.", "This planetary arrangement needs a ratio greater than 2:1.") :
+        text("İdeal devir hesabı. Uygun diş sayılarını ve montaj ölçülerini bir sonraki adımda kontrol edin.",
+          "Ideal speeds. Check tooth counts and mounting dimensions in the next step.");
+      byId("rpm-transfer").textContent = planet ? text("Planet sisteminde ara", "Find a planetary set") : text("Dişli çifti ara", "Find a gear pair");
+      byId("rpm-transfer").disabled = !possible;
+      return possible ? {kind: planet ? "pg" : "pair", goal, input} : null;
+    }
+    function mode(value) {
+      derive = value;
+      bySpeed.setAttribute("aria-pressed", String(value));
+      byRatio.setAttribute("aria-pressed", String(!value));
+      byId("rpm-out-row").hidden = !value;
+      byId("rpm-ratio-row").hidden = value;
+      calculate();
+    }
+    byRatio.onclick = () => mode(false);
+    bySpeed.onclick = () => mode(true);
+    byId("rpm").addEventListener("input", calculate);
+    byId("rpm").addEventListener("change", calculate);
+    byId("rpm-transfer").onclick = () => {
+      const settings = calculate();
+      if (!settings) return;
+      const {kind, goal, input} = settings;
+      if (document.setRatioGoal(kind,derive ? compactRatio(goal) : goal,input)) {
+        location.hash = kind === "pg" ? "planet" : "pair";
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          byId(kind+"-ratio-goal").scrollIntoView({block:"center"});
+        }));
+      } else byId("rpm-note").textContent = text("Oranı ve devirleri kontrol edin.", "Check the ratio and speeds.");
+    };
+    if (english) byId("rpm-method").setAttribute("aria-label","Calculation method");
+    calculate();
+  }
+  document.rpmAnimationRate = kind => {
+    const active = byId(kind+"-ratio-goal")?.getAttribute("aria-pressed") === "true";
+    const rpm = active ? document.getRatioInputRpm(kind) : null;
+    // Degrees per millisecond. Limit the visual rate only, never the calculated speed.
+    return Number.isFinite(rpm) && rpm >= 0 ? Math.min(rpm*.006, .12) : kind==="pg" ? .09 : .03;
+  };
+  setupSpeedTool();
+
   function playback(button, svg) {
     let frame, previous;
     function pause() {
@@ -51,7 +127,8 @@
     }
     function tick(now) {
       if (!svg.gearTurn || svg.closest(".tool-page").hidden || document.hidden) return pause();
-      if (previous != null) svg.gearTurn(Math.min(80, now - previous) * 0.03);
+      if (previous != null) svg.gearTurn(Math.min(80, now - previous) *
+        (svg.id === "gear-diagram" ? document.rpmAnimationRate("pair") : 0.03));
       previous = now;
       frame = requestAnimationFrame(tick);
     }

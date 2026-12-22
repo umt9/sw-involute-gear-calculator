@@ -4,7 +4,7 @@ const english = typeof document !== "undefined" && document.documentElement.lang
 const locale = english ? "en-US" : "tr-TR";
 const translations = {
   "Dişli Atölyesi": "Gear Workshop",
-  "Dişli Atölyesi v3.6.0 · Önizleme": "Gear Workshop v3.6.0 · Preview",
+  "Dişli Atölyesi v3.6.0": "Gear Workshop v3.6.0",
   "Planet Sistemi": "Planetary gears",
   "Koyu tema": "Dark mode",
   "GitHub deposu": "GitHub repository",
@@ -340,12 +340,12 @@ function setupNavigation(document) {
   const pages = document.querySelectorAll(".tool-page");
   const updatePage = () => {
     const hash = window.location.hash.slice(1) || document.documentElement.dataset.start;
-    const id = ["measure","planet","single","workshop"].includes(hash) ? hash : "pair";
+    const id = ["measure","planet","single","workshop","rpm"].includes(hash) ? hash : "pair";
     document.body.classList.toggle("planet-mode", id === "planet");
     const group=document.querySelector(".mechanisms");
     if(group){
       group.open=false;
-      group.classList.toggle("active",id!=="measure" && id!=="workshop");
+      group.classList.toggle("active",!["measure","workshop","rpm"].includes(id));
       group.querySelector("summary").textContent=english?"Mechanisms":"Mekanizmalar";
       group.onclick=e=>{if(e.target.closest("a"))group.open=false};
     }
@@ -668,9 +668,10 @@ function installBounds(doc){
     return [Number(d.min??-Infinity),Number(d.max??Infinity),d.integer!==undefined,d.exclusiveMin!==undefined,d.exclusiveMax!==undefined];
   }
   function valid(el,text,bounds){
+    if(el.dataset.optional!==undefined && !text.trim())return true;
     if(!allowedNumber(text,bounds))return false;
     if(el.planetFits && !el.planetFits(text))return false;
-    if(el.id.startsWith("pg-")&&!bounds[2]&&el.id!=="pg-ratio-limit"&&!Number.isSafeInteger(planetUnits(text)))return false;
+    if(el.id.startsWith("pg-")&&!bounds[2]&&!el.id.startsWith("pg-ratio-")&&!Number.isSafeInteger(planetUnits(text)))return false;
     if(el.id==="pg-ratio-limit"&&!Number.isFinite(planetUnits(text)))return false;
     if(el.id==="module" && parseDecimal(doc.getElementById("backlash").value)>=Math.PI*parseDecimal(text))return false;
     return true;
@@ -725,7 +726,17 @@ function installBounds(doc){
 }
 // Both mechanisms use a proposal until Apply. The drawing always represents
 // the last accepted dimensions; a search never writes to project history.
-function targetPanel(doc,id,anchor,read,apply){
+const targetDefaults=pg=>[false,"4:1","","","",pg?[]:[false,false]];
+function validTargetSettings(settings,pg){
+  if(!Array.isArray(settings)||settings.length!==6)return false;
+  const [active,goal,limit,input,desired,locks]=settings;
+  return typeof active==="boolean" &&
+    typeof goal==="string" && goal.length<=64 && (goal===""||!!ratioParts(goal)) &&
+    typeof limit==="string" && limit.length<=64 && (limit===""||(parseDecimal(limit)>0 && (!pg||Number.isFinite(planetUnits(limit))))) &&
+    [input,desired].every(v=>typeof v==="string"&&v.length<=30&&(v===""||Number.isFinite(parseDecimal(v)))) &&
+    Array.isArray(locks)&&locks.length===(pg?0:2)&&locks.every(v=>typeof v==="boolean");
+}
+function targetPanel(doc,id,anchor,read,apply,signature,actualRatio){
   const tr=(a,b)=>english?b:a;
   const pg=id==="pg",prefix=id+"-ratio-";
   const panel=doc.createElement("section");
@@ -737,19 +748,36 @@ function targetPanel(doc,id,anchor,read,apply){
   <div class="ratio-search" hidden>
     <small>${tr("Oran = giriş devri / çıkış devri","Ratio = input rpm / output rpm")}
       ${pg?tr(" · Halka sabit, güneş giriş, taşıyıcı çıkış"," · Ring fixed, sun input, carrier output"):""}</small>
-    <label>${tr("Hedef oran","Target ratio")}<input id="${prefix}value" type="text" inputmode="decimal" value="4:1" maxlength="64"></label>
+    <div class="ratio-entry">
+      <button type="button" class="ratio-step" id="${prefix}minus" aria-label="${tr("Hedef oranı azalt","Decrease target ratio")}">−</button>
+      <label>${tr("Hedef oran","Target ratio")}<input id="${prefix}value" type="text" inputmode="decimal" value="4:1" maxlength="64" placeholder="2${english?".":","}5:1"></label>
+      <button type="button" class="ratio-step" id="${prefix}plus" aria-label="${tr("Hedef oranı artır","Increase target ratio")}">+</button>
+    </div>
+    <div class="ratio-presets" id="${prefix}presets">
+      ${[2,3,4,5].map(n=>`<button type="button" data-ratio-preset="${n}">${n}:1</button>`).join("")}
+    </div>
+    <div class="ratio-rpm">
+      <label>${tr("Giriş devri (dev/dk)","Input speed (rpm)")}<input id="${prefix}input-rpm" type="text" inputmode="decimal" placeholder="1500" data-min="0" data-optional maxlength="30"></label>
+      <label>${tr("İstenen çıkış devri (dev/dk)","Desired output speed (rpm)")}<input id="${prefix}desired-rpm" type="text" inputmode="decimal" placeholder="375" data-min="0" data-exclusive-min data-optional maxlength="30"></label>
+      <button type="button" id="${prefix}derive">${tr("Devre göre hedefi ayarla","Set target from speeds")}</button>
+      <span>${tr("Mevcut çıkış devri","Current output speed")} <output id="${prefix}output-rpm" for="${prefix}input-rpm">—</output></span>
+      <small>${pg?tr("↻ ↻ Aynı yönde","↻ ↻ Same direction"):tr("↻ ↺ Ters yönde","↻ ↺ Opposite directions")} · ${tr("Animasyon hızı temsilidir.","Playback speed is illustrative.")}</small>
+    </div>
     <label>${pg?tr("En fazla montaj Ø","Max. installed Ø"):tr("En fazla toplam genişlik","Max. overall width")} (mm)
-      <input id="${prefix}limit" type="text" inputmode="decimal" placeholder="${tr("Sınırsız","Unlimited")}" maxlength="64" data-min="0" data-exclusive-min></label>
+      <input id="${prefix}limit" type="text" inputmode="decimal" placeholder="${tr("Sınırsız","Unlimited")}" maxlength="64" data-min="0" data-exclusive-min data-optional></label>
     ${pg?`<small>${tr("Montaj alanı iki yan boşluğu da içerir. Halka dış çapı ayrıca sınırlanabilir.","Includes both radial allowances. The ring diameter can be limited separately.")}</small>`:
       `<div class="pair-locks"><label><input type="checkbox" id="pair-lock-1">${tr("Pinyon sabit","Lock pinion")}</label>
       <label><input type="checkbox" id="pair-lock-2">${tr("Çark sabit","Lock gear")}</label></div>`}
-    <div class="ratio-card"><strong role="status" id="${prefix}status"></strong><span id="${prefix}metrics"></span>
+    <div class="ratio-card"><strong role="status" id="${prefix}status"></strong>
+      <div class="ratio-choices" id="${prefix}choices" role="group" aria-label="${tr("Geçerli öneriler","Valid suggestions")}"></div>
+      <span id="${prefix}metrics"></span>
       <button type="button" id="${prefix}apply">${tr("Öneriyi uygula","Apply suggestion")}</button>
     </div>
   </div>`;
   anchor.before(panel);
   const get=k=>doc.getElementById(prefix+k);
   const fields=panel.querySelector(".ratio-search");
+  const locks=pg?[]:[1,2].map(n=>doc.getElementById("pair-lock-"+n));
   const previous=doc.createElement("span");
   previous.className="previous-drawing";
   previous.hidden=true;
@@ -762,17 +790,61 @@ function targetPanel(doc,id,anchor,read,apply){
     if(pg)drawing.classList.toggle("pending-planet",show);
   }
   const fmt=n=>n.toLocaleString(locale,{maximumFractionDigits:9,useGrouping:false});
-  function solve(){
+  const key=r=>pg?r.chosen.join(":"):[r.a,r.b].join(":");
+  let previousQuery,results=[],selectedKey;
+  function inputRpm(){
+    const rpm=parseDecimal(get("input-rpm").value);
+    return Number.isFinite(rpm)?rpm:null;
+  }
+  function refreshSpeed(){
+    const result=calculateRatioSpeeds(actualRatio(),get("input-rpm").value,get("desired-rpm").value);
+    get("output-rpm").textContent=result.outputRpm==null?"—":fmt(result.outputRpm)+tr(" dev/dk"," rpm");
+    get("derive").disabled=!result.targetGoal;
+    return result;
+  }
+  function setGoal(goal){
+    get("value").value=goal;
+    selectedKey=null;
+    previousQuery=null;
+  }
+  function updateChoices(){
     const goal=get("value").value.trim(),envelope=get("limit").value.trim();
-    if(!ratioParts(goal) || (envelope && !(parseDecimal(envelope)>0)))return null;
-    return read({goal,envelope});
+    const query=JSON.stringify([goal,envelope,signature()]);
+    if(query===previousQuery && (selectedKey!=null || !results.length))return false;
+    previousQuery=query;
+    results=ratioParts(goal) && (!envelope || parseDecimal(envelope)>0)?read({goal,envelope}):[];
+    if(!results.some(result=>key(result)===selectedKey))selectedKey=results.length?key(results[0]):null;
+    const box=get("choices");
+    box.replaceChildren(...results.map((result,i)=>{
+      const option=doc.createElement("button");
+      option.type="button";
+      option.className="ratio-choice";
+      option.id=prefix+"choice-"+(i+1);
+      const dims=pg?[result.s,result.p,result.r].join("/")+" × "+result.n+" · m "+fmt(result.m):result.a+" / "+result.b;
+      option.textContent=dims+" · "+fmt(result.ratio)+":1 · "+fmt(result.space)+" mm";
+      option.onclick=()=>{selectedKey=key(result);refresh()};
+      return option;
+    }));
+    return true;
   }
   function refresh(){
     if(pg)getPlanetCompare();
     if(fields.hidden){markPrevious(false);return}
-    const result=solve();
+    refreshSpeed();
+    updateChoices();
+    const result=results.find(candidate=>key(candidate)===selectedKey);
+    const target=ratioParts(get("value").value);
+    const goal=target?.value;
+    get("minus").disabled=!(goal>0.1);
+    get("plus").disabled=!goal || !(goal+0.1>goal);
+    get("choices").hidden=!results.length;
+    for(const [i,button] of Array.from(get("choices").children).entries()){
+      button.setAttribute("aria-pressed",String(key(results[i])===selectedKey));
+    }
+    for(const button of get("presets").children)
+      button.setAttribute("aria-pressed",String(!!target && target.num===BigInt(button.dataset.ratioPreset)*target.den));
     const status=get("status"), metrics=get("metrics");
-    const ok=!!result?.ratio;
+    const ok=!!result;
     const current=ok && result.current;
     get("apply").hidden=!ok||current;
     markPrevious(!current);
@@ -786,7 +858,8 @@ function targetPanel(doc,id,anchor,read,apply){
     }
     const d=result.deviation;
     const deviation=d===0?"< "+fmt(.000001):(d>0?"+":"")+fmt(d);
-    status.textContent=(result.exact?tr("Tam hedef","Exact match"):tr("Tam hedef oran bulunamadı","No exact ratio"))+
+    status.textContent=(result.exact?tr("Tam hedef","Exact match"):results[0]?.exact?
+      tr("Yaklaşık öneri","Approximate suggestion"):tr("Tam hedef oran bulunamadı","No exact ratio"))+
       (current?tr(" · Mevcut düzen"," · Current design"):"");
     const dims=pg?[result.s,result.p,result.r].join("/")+" × "+result.n+" · m "+fmt(result.m):
       result.a+" / "+result.b;
@@ -808,34 +881,88 @@ function targetPanel(doc,id,anchor,read,apply){
     get("teeth").setAttribute("aria-pressed",!target);
     refresh();
   }
-  get("teeth").onclick=()=>select(false);
-  get("goal").onclick=()=>select(true);
+  function changed(){
+    refresh();
+    doc.dispatchEvent(new CustomEvent("targetsettings",{detail:id}));
+  }
+  function setFromTool(goal,rpm){
+    const value=String(goal??"").trim(),speed=String(rpm??"").trim();
+    if(value.length>64 || !ratioParts(value) || speed.length>30 || (speed && !Number.isFinite(parseDecimal(speed))))return false;
+    setGoal(value);
+    get("input-rpm").value=speed;
+    get("desired-rpm").value="";
+    select(true);
+    changed();
+    return true;
+  }
+  get("teeth").onclick=()=>{select(false);changed()};
+  get("goal").onclick=()=>{select(true);changed()};
+  for(const [control,delta] of [["minus",-.1],["plus",.1]]){
+    get(control).onclick=()=>{
+      const next=ratioParts(get("value").value)?.value+delta;
+      if(!(next>0)||get(control).disabled)return;
+      const text=next.toLocaleString(locale,{maximumFractionDigits:12,useGrouping:false});
+      if(ratioParts(text+":1")){setGoal(text+":1");changed()}
+    };
+  }
+  get("presets").onclick=e=>{
+    if(e.target.dataset.ratioPreset){setGoal(e.target.dataset.ratioPreset+":1");changed()}
+  };
+  get("derive").onclick=()=>{
+    const {targetGoal}=refreshSpeed();
+    if(targetGoal){setGoal(compactRatio(targetGoal));changed()}
+  };
   get("apply").onclick=()=>{
-    const result=solve();
-    if(result?.ratio&&!result.current)apply(result);
+    if(updateChoices()){refresh();return}
+    const result=results.find(candidate=>key(candidate)===selectedKey);
+    if(result&&!result.current)apply(result);
     refresh();
   };
-  panel.addEventListener("input",refresh);
-  return {refresh,active:()=>!fields.hidden,limit:()=>get("limit").value.trim(),close:()=>select(false)};
+  panel.addEventListener("input",e=>{
+    if(e.target===get("value")||e.target===get("limit"))selectedKey=null;
+    changed();
+  });
+  function snapshot(){
+    const [goal,limit,input,desired]=["value","limit","input-rpm","desired-rpm"].map(k=>get(k).value.trim());
+    const state=[!fields.hidden,ratioParts(goal)?goal:"",
+      parseDecimal(limit)>0 && (!pg||Number.isFinite(planetUnits(limit)))?limit:"",
+      Number.isFinite(parseDecimal(input))?input:"",Number.isFinite(parseDecimal(desired))?desired:"",locks.map(lock=>lock.checked)];
+    if(JSON.stringify(state)!==JSON.stringify(targetDefaults(pg)))return state;
+  }
+  function restore(settings){
+    const [active,goal,limit,input,desired,fixed]=settings??targetDefaults(pg);
+    setGoal(goal);
+    get("limit").value=limit;
+    get("input-rpm").value=input;
+    get("desired-rpm").value=desired;
+    locks.forEach((lock,i)=>{lock.checked=fixed[i]});
+    previousQuery=null;
+    select(active);
+  }
+  return {refresh,inputRpm,setFromTool,snapshot,restore,active:()=>!fields.hidden,
+    limit:()=>get("limit").value.trim(),close:()=>select(false)};
 }
 
 function setupPairTarget(doc){
   const input=id=>doc.getElementById(id);
   const form=input("gear-form");
+  const geometry=()=>["module","teeth-1","teeth-2","pressure-angle","shift","backlash"].map(id=>input(id).value);
+  const locks=()=>[input("pair-lock-1").checked,input("pair-lock-2").checked];
   const pair=targetPanel(doc,"pair",form,options=>{
-    const mod=input("module").value;
-    const values=[parseDecimal(mod),parseTeeth(input("teeth-1").value,10000),parseTeeth(input("teeth-2").value,10000),
-      parseDecimal(input("pressure-angle").value),parseShift(input("shift").value),parseDecimal(input("backlash").value)];
-    const solution=findPairRatio(values,{...options,moduleText:mod,locks:[input("pair-lock-1").checked,input("pair-lock-2").checked]});
-    if(solution)solution.current=solution.a===values[1] && solution.b===values[2];
-    return solution;
+    const [m,a,b,angle,shift,gap]=geometry();
+    const values=[parseDecimal(m),parseTeeth(a,10000),parseTeeth(b,10000),
+      parseDecimal(angle),parseShift(shift),parseDecimal(gap)];
+    return findPairRatios(values,{...options,moduleText:m,locks:locks()}).map(solution=>({
+      ...solution,current:solution.a===values[1] && solution.b===values[2]
+    }));
   },result=>{
     input("teeth-1").value=result.a;
     input("teeth-2").value=result.b;
     input("teeth-2").dispatchEvent(new Event("input",{bubbles:true}));
-  });
+  },()=>[geometry(),locks()],()=>form.actualRatio);
   form.addEventListener("input",pair.refresh);
   doc.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",pair.close));
+  return pair;
 }
 
 function setupCalculator(document) {
@@ -920,8 +1047,10 @@ function setupCalculator(document) {
       }
     }
     if (result) {
+      form.actualRatio=result.ratio;
       renderDiagram(diagram, graphics, result);
     } else {
+      form.actualRatio=null;
       diagram.gearTurn=null;
     }
   }
@@ -1062,7 +1191,7 @@ function parseShift(value) {
   return raw.startsWith("-") ? -parseDecimal(raw.slice(1)) : parseDecimal(raw);
 }
 
-function setupProjects(doc,openPlanetFile) {
+function setupProjects(doc,openPlanetFile,pairTarget) {
   const get = id => doc.getElementById(id);
   const prefix = "disli.v1.";
   const status = message => { get("project-status").textContent = message; };
@@ -1074,13 +1203,19 @@ function setupProjects(doc,openPlanetFile) {
   };
   const fieldsFor = tool => ids[tool].map(get);
   const choices = () => Array.from(doc.querySelectorAll("#module-candidates input"));
-  const capture = tool => ({
-    tool, values: fieldsFor(tool).map(input => input.value),
-    selected: tool === "measure" ? choices().findIndex(radio => radio.checked) : -1
-  });
+  function capture(tool) {
+    const state={tool,values:fieldsFor(tool).map(input=>input.value),
+      selected:tool==="measure"?choices().findIndex(radio=>radio.checked):-1};
+    const ratio=tool==="pair"?pairTarget.snapshot():undefined;
+    if(ratio)state.ratio=ratio;
+    return state;
+  }
   const histories = {};
+  const stateFieldCount=state=>3+Number(Object.prototype.hasOwnProperty.call(state??{},"ratio"));
   function validate(state) {
-    if (!state || Object.keys(state).length !== 3 || !["pair", "measure"].includes(state.tool) || !Array.isArray(state.values) ||
+    if (!state || Object.keys(state).length !== stateFieldCount(state) ||
+        (stateFieldCount(state)===4 && (state.tool!=="pair" || !validTargetSettings(state.ratio,false))) ||
+        !["pair", "measure"].includes(state.tool) || !Array.isArray(state.values) ||
         state.values.length !== fieldsFor(state.tool).length ||
         !state.values.every(v => typeof v === "string" && v.length <= 512) ||
         !Number.isInteger(state.selected) || state.selected < -1 || state.selected > 7)
@@ -1099,6 +1234,7 @@ function setupProjects(doc,openPlanetFile) {
   function restoreFields(state) {
     const { tool, values, selected } = state;
     fieldsFor(tool).forEach((field, i) => { field.value = values[i]; });
+    if(tool==="pair")pairTarget.restore(state.ratio);
     forms[tool].dispatchEvent(new Event("input"));
     if (tool === "measure" && selected >= 0) {
       forms.measure.dispatchEvent(new Event("submit", { cancelable: true }));
@@ -1200,9 +1336,8 @@ function setupProjects(doc,openPlanetFile) {
     try {
       raw = localStorage.getItem(prefix + tool);
       if (raw !== null) {
-        if (fieldCount(raw) !== 3) throw new Error();
         const draft = validate(JSON.parse(raw));
-        if (draft.tool !== tool) throw new Error();
+        if (draft.tool !== tool || fieldCount(raw)!==stateFieldCount(draft)) throw new Error();
         apply(draft);
         status(tr("Taslak geri yüklendi"));
       }
@@ -1213,6 +1348,7 @@ function setupProjects(doc,openPlanetFile) {
     forms[tool].addEventListener("submit", () => record(tool));
   }
   doc.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => record("pair")));
+  doc.addEventListener("targetsettings", e => { if(e.detail==="pair")record("pair"); });
   get("module-candidates").addEventListener("change", () => record("measure"));
   for (const [id, from, to] of [["undo", "past", "future"], ["redo", "future", "past"]]) {
     get(id).onclick = () => {
@@ -1292,16 +1428,16 @@ function setupProjects(doc,openPlanetFile) {
       const items = JSON.parse(raw);
       if (!Array.isArray(items)) throw new Error();
       // JSON.parse silently discards repeated property names. Each v1 entry
-      // has two record fields and three state fields, including nested keys.
-      if (fieldCount(raw) !== items.length * 5) warning = damaged;
+      // has two record fields and at least three state fields.
+      if (fieldCount(raw) !== items.reduce((total,item)=>total+2+stateFieldCount(item?.state),0)) warning = damaged;
       const identities = new Set();
       for (const item of items) {
         try {
           if (!item || typeof item.name !== "string" || !item.name.trim() || item.name.length > 60 ||
               Object.keys(item).length !== 2) throw new Error();
-          const { tool, values, selected } = validate(item.state);
+          const { tool, values, selected, ratio } = validate(item.state);
           if (!validProject(item.state)) throw new Error();
-          const identity = JSON.stringify([item.name, tool, values, selected]);
+          const identity = JSON.stringify([item.name, tool, values, selected, ratio]);
           if (identities.has(identity)) warning = tr("Özdeş kayıtlar var. Kitaplık salt okunur.");
           identities.add(identity);
           records.push(item);
@@ -1443,6 +1579,24 @@ function ratioParts(text){
   if(!Number.isFinite(value)||value<=0)return null;
   return {num:a[0]*b[1],den:a[1]*b[0],value};
 }
+// Prefer an easy-to-read decimal only if it preserves the exact rpm ratio.
+function compactRatio(text){
+  const target=ratioParts(text);
+  if(!target)return text;
+  const decimal=target.value.toLocaleString(locale,{useGrouping:false,maximumFractionDigits:10})+":1";
+  const normalized=ratioParts(decimal);
+  return normalized && decimal.length<=64 && normalized.num*target.den===target.num*normalized.den ? decimal : text;
+}
+function calculateRatioSpeeds(ratio,inputRpm,desiredOutputRpm){
+  const input=String(inputRpm??"").trim(), desired=String(desiredOutputRpm??"").trim();
+  const inputSpeed=parseDecimal(input), outputSpeed=parseDecimal(desired);
+  const actual=typeof ratio==="number" && Number.isFinite(ratio) && ratio>0?ratio:ratioParts(ratio)?.value;
+  const outputRpm=inputSpeed/actual;
+  const targetGoal=input+":"+desired;
+  const target=outputSpeed>0?ratioParts(targetGoal):null;
+  return {outputRpm:Number.isFinite(outputRpm)?outputRpm:null,
+    targetRatio:target?.value??null,targetGoal:target?targetGoal:null};
+}
 function ratioDistance(goal,outTeeth,inTeeth){
   const delta=BigInt(outTeeth)*goal.den-BigInt(inTeeth)*goal.num;
   return {num:delta<0?-delta:delta,den:BigInt(inTeeth),signed:delta};
@@ -1460,48 +1614,52 @@ function ratioSummary(goal,distance){
 }
 
 function findPairRatio(values,options){
+  return findPairRatios(values,options,1)[0]??null;
+}
+function findPairRatios(values,options,count=3){
   const [m,a0,b0,angle,shift=0,gap=0]=values.map(Number);
   const goal=ratioParts(options.goal),locks=options.locks||[];
   const mod=decimalParts(options.moduleText??String(m));
   if(!goal||!mod||Number(options.moduleText?.replace?.(",",".")??m)!==m||
       !Number.isInteger(a0)||!Number.isInteger(b0)||Math.min(a0,b0)<3||Math.max(a0,b0)>10000||
-      !(m>=.000001&&m<=10000&&angle>0&&angle<90&&validAdjustment(m,shift,gap)))return null;
+      !(m>=.000001&&m<=10000&&angle>0&&angle<90&&validAdjustment(m,shift,gap)))return [];
   // Full tip-to-tip width = center distance + both addendum radii.
   // Opposite profile shifts cancel. Divide integer fractions before flooring.
   let sumMax=20000;
   if(options.envelope!=null && options.envelope!==""){
     const cap=decimalParts(options.envelope);
-    if(!cap || !cap[0])return null;
+    if(!cap || !cap[0])return [];
     sumMax=Math.min(sumMax,Number(cap[0]*mod[1]/(cap[1]*mod[0]))-2);
   }
   const wheels=[];
   const wheelMax=locks[1]?b0:Math.min(10000,sumMax-3);
   for(let b=locks[1]?b0:3;b<=wheelMax;b++)
     if(hasSpurProfile(m,b,angle,-shift,gap))wheels.push(b);
-  if(!wheels.length)return null;
-  let best,bestDistance,bestRisk=Infinity,bestChange=Infinity;
+  if(!wheels.length)return [];
+  const best=[];
   const maxA=locks[0]?a0:Math.min(10000,sumMax-wheels[0]);
   for(let a=locks[0]?a0:3;a<=maxA;a++){
     if(!hasSpurProfile(m,a,angle,shift,gap))continue;
-    // The nearest available wheel on each side bounds the optimum for this pinion.
+    // For one pinion only the nearest count wheels on either side can rank.
     let lo=0,hi=wheels.length;
     while(lo<hi){
       const i=(lo+hi)>>1;
       if(wheels[i]<goal.value*a && wheels[i]<=sumMax-a)lo=i+1;else hi=i;
     }
-    for(const b of [wheels[lo-1],wheels[lo]]){
+    for(let i=lo-count;i<lo+count;i++){
+      const b=wheels[i];
       if(!b||a+b>sumMax)continue;
       const distance=ratioDistance(goal,b,a);
-      const order=compareDistance(distance,bestDistance);
-      if(order>0)continue;
+      if(best.length===count && compareDistance(distance,best[count-1].distance)>0)continue;
       const geometry=calculateGearPair(m,a,b,angle,shift,gap);
       const risk=geometry.undercutGears.length, change=Math.abs(a-a0)/a0+Math.abs(b-b0)/b0;
-      if(order===0 && (risk>bestRisk || (risk===bestRisk && change>=bestChange)))continue;
-      bestDistance=distance;bestRisk=risk;bestChange=change;
-      best={a,b,ratio:b/a,space:m*(a+b+2),risk};
+      const candidate={a,b,ratio:b/a,space:m*(a+b+2),risk,change,distance};
+      best.push(candidate);
+      best.sort((x,y)=>compareDistance(x.distance,y.distance)||x.risk-y.risk||x.change-y.change);
+      if(best.length>count)best.pop();
     }
   }
-  return best?{...best,...ratioSummary(goal,bestDistance)}:null;
+  return best.map(({distance,change,...result})=>({...result,...ratioSummary(goal,distance)}));
 }
 
 function fitPlanet(values, options={}) {
@@ -1608,17 +1766,30 @@ function fitPlanet(values, options={}) {
     clearance:c/U,bores:[h/U,b/U,o/U],initialChecks:baseFailures,
     changed:chosen.map((v,i)=>v!==Number(requested[i]))};
 }
+function findPlanetRatios(values,options,count=3){
+  const choices=[];
+  while(choices.length<count){
+    const result=fitPlanet(values,{...options,exclude:[...(options.exclude??[]),...choices]});
+    if(!result.valid)break;
+    choices.push(result);
+  }
+  return choices;
+}
 
 // Versioned planet jobs are deliberately separate from legacy spur and measurement jobs.
 // Store the exact module as an integer fraction, not its localized display string.
 const planetSizes=["target","wall","clearance","shaft","pin","output"];
 const planetFormat="disli.planet/1";
-function readPlanetJob(raw){
+function readPlanetJob(raw,fromLibrary=false){
   const reject=()=>{throw Error(english?"Invalid or unsupported planet project.":"Planet projesi geçersiz veya sürümü desteklenmiyor.")};
   if(typeof raw!=="string" || raw.length>8192)reject();
   let job;
   try{job=JSON.parse(raw.replace(/^\uFEFF/,""))}catch{reject()}
   const fields=["schema","name","teeth","module","sizes","locks","mode","manual"];
+  if(fromLibrary && Object.prototype.hasOwnProperty.call(job??{},"ratio")){
+    if(!validTargetSettings(job.ratio,true))reject();
+    fields.push("ratio");
+  }
   const list=(a,n,valid)=>Array.isArray(a)&&a.length===n&&a.every(valid);
   if(!job || job.schema!==planetFormat || fieldCount(raw)!==fields.length ||
      !fields.every(k=>Object.prototype.hasOwnProperty.call(job,k)) ||
@@ -1649,7 +1820,7 @@ function setupPlanetLibrary(doc,get,tx,snapshot,restore){
     let damaged=0;
     for(const key of Object.keys(localStorage).filter(k=>k.startsWith(prefix))){
       const raw=localStorage.getItem(key);
-      try{entries.push({key,raw,job:readPlanetJob(raw)})}
+      try{entries.push({key,raw,job:readPlanetJob(raw,true)})}
       catch{damaged++}
     }
     return {entries,damaged};
@@ -1686,7 +1857,7 @@ function setupPlanetLibrary(doc,get,tx,snapshot,restore){
           refresh();say(tx("Kayıt silindi.","Project deleted."));return;
         }
         const raw=JSON.stringify(job);
-        readPlanetJob(raw);
+        readPlanetJob(raw,true);
         if(scan().entries.some(e=>searchKey(e.job.name)===searchKey(job.name))){
           say(tx("Bu ad kullanılıyor. Yeni bir ad seçin.","Name in use. Choose a new name."));return;
         }
@@ -1704,7 +1875,7 @@ function setupPlanetLibrary(doc,get,tx,snapshot,restore){
     write(snapshot());
   };
   get("export").onclick=()=>{
-    const data=JSON.stringify(snapshot(),null,2);
+    const data=JSON.stringify(snapshot(false),null,2);
     try{readPlanetJob(data);saveGearJob(doc,data)}
     catch{say(tx("Dışa aktarılamadı. Ölçüleri kontrol edin.","Cannot export. Check dimensions."))}
   };
@@ -1742,9 +1913,13 @@ if (typeof document !== "undefined") {
   setupNavigation(document);
   setupCalculator(document);
   setupMeasurement(document);
-  const openPlanetFile=setupPlanet(document);
-  setupProjects(document,openPlanetFile);
-  setupPairTarget(document);
+  const planet=setupPlanet(document);
+  const pairTarget=setupPairTarget(document);
+  setupProjects(document,planet.openFile,pairTarget);
+  const targets={pair:pairTarget,pg:planet.ratioTool};
+  document.setRatioGoal=(kind,goal,rpm)=>targets[kind]?.setFromTool?.(goal,rpm)??false;
+  document.getRatioInputRpm=kind=>targets[kind]?.inputRpm?.()??null;
+  document.calculateRatioSpeeds=calculateRatioSpeeds;
   installBounds(document);
   document.getElementById("startup-help").hidden = true;
   if (document.currentScript && document.currentScript.src && !window.AndroidGearFiles && !window.chrome?.webview && location.protocol !== "file:" && "serviceWorker" in navigator) {
@@ -1759,7 +1934,7 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { allowedNumber, inputBounds,findPairRatio, ratioParts, readPlanetJob, fitPlanet, planetary, calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
+  module.exports = { allowedNumber, inputBounds,findPairRatio,findPairRatios,findPlanetRatios,calculateRatioSpeeds, ratioParts, readPlanetJob, fitPlanet, planetary, calculateGearPair, createCsv, parseDecimal, parseTeeth, measureGear, createGearJob, formatMeasurement,
     formatResult, diagramNote, renderDiagram, saveGearJob, readGearJob, searchKey, duplicateTitle, savedJob };
 }
 
@@ -1893,7 +2068,7 @@ function setupPlanet(doc) {
     <small id="pg-error-${i}"></small>
   </div>`).join("");
   root.innerHTML=`<div class="pg-head"><h1 id="planet-title">${tx("Planet dişli sistemi","Planetary gear set")}</h1>
-    <span>v3.6.0 · ${tx("Önizleme","Preview")} 4</span></div>
+    <span>v3.6.0</span></div>
   <div class="pg-toolbar">
     <details id="pg-library">
       <summary>${tx("Planet projelerim","Planet projects")}</summary>
@@ -1992,7 +2167,7 @@ function setupPlanet(doc) {
     if(doc.hidden || root.hidden || stale){stop();return}
     const dt=previousTime==null?0:Math.min(80,time-previousTime);
     previousTime=time;
-    turnScene(direction*dt*.09*Number(get("speed").value));
+    turnScene(direction*dt*(doc.rpmAnimationRate?.("pg")??.09)*Number(get("speed").value));
     frame=requestAnimationFrame(animate);
   }
   get("play").onclick=()=>{
@@ -2034,8 +2209,8 @@ function setupPlanet(doc) {
   doc.addEventListener("visibilitychange",()=>{if(doc.hidden)stop()});
   const past=[],future=[];
   let restoring=false,currentState,coalescing,proposals;
-  function snapshot(){
-    return {
+  function snapshot(withTarget=true){
+    const state={
       schema:planetFormat,name:get("name").value.trim()||tx("Planet sistemi","Planet set"),
       teeth:model.chosen.slice(1).map(String),module:model.exactModule.map(String),
       sizes:keys.map(k=>{
@@ -2045,6 +2220,9 @@ function setupPlanet(doc) {
       }),
       locks:inputs.map((_,i)=>get("lock-"+i).checked),mode:get("mode").value,manual:get("manual").checked
     };
+    const ratio=withTarget?ratioTool.snapshot():undefined;
+    if(ratio)state.ratio=ratio;
+    return state;
   }
   function historyButtons(){
     get("undo").disabled=!stale && !past.length;
@@ -2052,7 +2230,7 @@ function setupPlanet(doc) {
     get("save").disabled=get("export").disabled=get("play").disabled=stale;
   }
   function remember(field){
-    const next={...snapshot(),name:get("name").value,last:lastEdited};
+    const next={...snapshot(false),name:get("name").value,last:lastEdited};
     if(!restoring && currentState && JSON.stringify(currentState)!==JSON.stringify(next)){
       if(!field || field!==coalescing)past.push(currentState);
       if(past.length>60)past.shift();
@@ -2063,7 +2241,7 @@ function setupPlanet(doc) {
     historyButtons();
   }
   function restore(state,fromHistory=false){
-    ratioTool.close();
+    if(!fromHistory)ratioTool.restore();
     stop();
     coalescing=editing=null;
     exactModule=state.module.map(Number);
@@ -2079,6 +2257,7 @@ function setupPlanet(doc) {
     restoring=fromHistory;
     try{update(state.last??-1)}
     finally{restoring=false}
+    if(!fromHistory)ratioTool.restore(state.ratio);
   }
   get("undo").onclick=()=>{
     if(stale){restore(currentState,true);return}
@@ -2167,21 +2346,21 @@ function setupPlanet(doc) {
       return !fixed(1)||!fixed(2)||(value+other)*d<q*(model.s+model.p);
     };
   }
-  const ratioTool=targetPanel(doc,"pg",root.querySelector(".pg-controls"),options=>{
-    const settings={...options,exactModule,mode:get("mode").value,
-      locks:inputs.map((_,i)=>get("lock-"+i).checked)};
+  function ratioOptions(){
+    const settings={exactModule,mode:get("mode").value,locks:inputs.map((_,i)=>get("lock-"+i).checked)};
     keys.forEach(k=>settings[k]=get(k).value);
-    const result=fitPlanet(inputs.map(el=>el.value),settings);
-    if(!result.valid)return null;
-    result.current=!stale && result.chosen.every((v,i)=>v===model.chosen[i]);
-    result.risk=Math.min(result.s,result.p)<18;
-    return result;
+    return settings;
+  }
+  const ratioTool=targetPanel(doc,"pg",root.querySelector(".pg-controls"),options=>{
+    return findPlanetRatios(inputs.map(el=>el.value),{...ratioOptions(),...options}).map(result=>({
+      ...result,current:!stale && result.chosen.every((v,i)=>v===model.chosen[i]),risk:Math.min(result.s,result.p)<18
+    }));
   },result=>{
     stop();
     exactModule=result.exactModule;
     result.chosen.forEach((v,i)=>inputs[i].value=precise(v));
     update();
-  });
+  },()=>[inputs.map(el=>el.value),ratioOptions(),stale,model?.chosen],()=>stale?null:model?.ratio);
   get("ratio-teeth").addEventListener("click",()=>{if(stale)update()});
   function updateSteps(){
     inputs.forEach((field,i)=>{
@@ -2313,7 +2492,7 @@ function setupPlanet(doc) {
   get("manual").onchange=()=>{get("auto").checked=!get("manual").checked;update()};
   get("mode").onchange=()=>update();
   get("reset").onclick=()=>{
-    ratioTool.close();get("ratio-value").value="4:1";get("ratio-limit").value="";
+    ratioTool.restore();
     stop();canvas.classList.remove("show-arms");
     all.forEach(e=>e.value=e.defaultValue);
     root.querySelectorAll("input[type=checkbox]").forEach(e=>e.checked=e.defaultChecked);
@@ -2325,5 +2504,5 @@ function setupPlanet(doc) {
   get("in").onclick=()=>{zoom=Math.min(2,zoom+.25);draw()};
   get("fit").onclick=()=>{zoom=1;draw()};
   update();
-  return openPlanetFile;
+  return {openFile:openPlanetFile,ratioTool};
 }

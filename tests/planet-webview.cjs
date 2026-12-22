@@ -42,7 +42,9 @@ const deadline=setTimeout(()=>{console.error("WebView timeout");process.exit(1)}
     const device=(width,height)=>cmd("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<600});
     const state=value=>cmd("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value}]});
     const base=edge?require("node:url").pathToFileURL(edge).href:null;
-    if(process.env.GEAR_TRANSFER){
+    if(process.env.GEAR_RPM){
+      await require("./rpm-browser.cjs")({native:!edge,base,device,state,cmd,evaluate,wait,sleep,field,screenshot});
+    }else if(process.env.GEAR_TRANSFER){
       if(edge){await device(1440,980);await cmd("Page.navigate",{url:base})}
       await wait('document.querySelector("#pg-art svg")');
       const downloadPath=path.resolve(folder,"downloads");

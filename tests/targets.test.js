@@ -1,7 +1,8 @@
 "use strict";
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {findPairRatio,ratioParts,fitPlanet,allowedNumber,inputBounds,calculateGearPair}=require("../docs/app.js");
+const {findPairRatio,findPairRatios,findPlanetRatios,ratioParts,fitPlanet,
+  allowedNumber,inputBounds,calculateGearPair,calculateRatioSpeeds,readPlanetJob,readGearJob,savedJob}=require("../docs/app.js");
 const ref=[2,20,20,60,4];
 const pair=[2,20,40,20];
 const locked=ref.map(()=>true);
@@ -61,4 +62,48 @@ test("planet ratios cover changed gearsets while respecting mounting and locks",
     assert.ok(a.valid&&a.gap>0&&a.s===20&&a.n===4&&a.checks.every(Boolean));
     if(goal===3)assert.equal(a.exact,true);
   }
+});
+test("pair offers three distinct ranked choices and reduces the list when both gears are locked",()=>{
+  const alternatives=findPairRatios(pair,{goal:"4:1",locks:[true,false]});
+  assert.deepEqual(alternatives.map(({a,b,exact,deviation})=>[a,b,exact,deviation]),[
+    [20,80,true,0],[20,79,false,-1.25],[20,81,false,1.25]
+  ]);
+  assert.equal(findPairRatios(pair,{goal:"4:1",locks:[true,true]}).length,1);
+  const compact=findPairRatios(pair,{goal:"2,5:1",envelope:50});
+  assert.equal(compact[0].ratio,2.5);
+  assert.ok(compact.every(result=>result.space<=50));
+  assert.deepEqual(findPairRatios(pair,{goal:4,envelope:15}),[]);
+});
+test("planet choices remain distinct, mountable and within the total allowed space",()=>{
+  const approx=findPlanetRatios(ref,{goal:"3,5:1",locks:[true,true,false,false,true]});
+  assert.equal(approx.length,3);
+  assert.ok(approx.every(result=>!result.exact && result.s===20 && result.m===2 && result.n===4));
+  assert.ok(Math.abs(approx[0].deviation)<=Math.abs(approx[2].deviation));
+  const compact=findPlanetRatios(ref,{goal:"4:1",clearance:"0,5",envelope:50});
+  assert.equal(compact.length,3);
+  assert.equal(new Set(compact.map(result=>result.chosen.join(":"))).size,3);
+  assert.ok(compact.every(result=>result.checks.every(Boolean) && result.space===result.outer+1 && result.space<=50));
+  assert.deepEqual(findPlanetRatios(ref,{goal:"4:1",locks:locked,envelope:50}),[]);
+});
+test("RPM uses the current ratio and derives a separate exact decimal target",()=>{
+  assert.deepEqual(calculateRatioSpeeds(4,"1500","600"),{outputRpm:375,targetRatio:2.5,targetGoal:"1500:600"});
+  assert.deepEqual(calculateRatioSpeeds("2,5:1","1,25","0,5"),{outputRpm:0.5,targetRatio:2.5,targetGoal:"1,25:0,5"});
+  assert.deepEqual(calculateRatioSpeeds(2,"0","0"),{outputRpm:0,targetRatio:null,targetGoal:null});
+  assert.deepEqual(calculateRatioSpeeds(2,"","100"),{outputRpm:null,targetRatio:null,targetGoal:null});
+  assert.equal(calculateRatioSpeeds("0","100","20").outputRpm,null);
+  assert.equal(calculateRatioSpeeds(Infinity,"100","20").outputRpm,null);
+});
+test("local target settings do not alter compatible .gearjob files",()=>{
+  const ratio=[true,"2,5:1","50","1500","600",[true,false]];
+  const state={tool:"pair",values:["2","20","20","40","0","0"],selected:-1};
+  const file=savedJob({...state,ratio});
+  assert.equal(file,savedJob(state));
+  assert.deepEqual(readGearJob(file),state);
+  const job={schema:"disli.planet/1",name:"Planet",teeth:["20","20","60","4"],module:["2000000000","1"],
+    sizes:["50","2","0","6","4","8"],locks:[false,false,false,false,false],mode:"free",manual:false};
+  const local={...job,ratio:[...ratio.slice(0,-1),[]]};
+  assert.deepEqual(readPlanetJob(JSON.stringify(job)),job);
+  assert.deepEqual(readPlanetJob(JSON.stringify(local),true),local);
+  assert.throws(()=>readPlanetJob(JSON.stringify(local)));
+  assert.throws(()=>readPlanetJob(JSON.stringify({...local,ratio:[...ratio]}),true));
 });

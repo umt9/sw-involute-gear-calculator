@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Dişli çiftinin geometrisini hesaplayın, ölçülen dişlinin modülünü bulun ve tasarımınızı Windows için kaydedin.">
+  <meta name="description" content="Dişli çiftlerini ve planet sistemlerini tasarlayın. Hedef oranı, giriş ve çıkış devirlerini, montaj ölçülerini ve hareketi inceleyin.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#202327" media="(prefers-color-scheme: dark)">
-  <title>Dişli Atölyesi v3.6.0 · Önizleme</title>
+  <title>Dişli Atölyesi v3.6.0</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -17,7 +17,9 @@
   <header class="site-header">
     <div class="shell masthead">
       <a class="brand" href="#pair" aria-label="Dişli Atölyesi ana sayfa">
-        <span class="brand-mark" aria-hidden="true">D</span>
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="-16 -16 32 32" width="25" height="25" fill="none" stroke="currentColor">
+          <circle r="9" stroke-width="4"/><circle r="12" stroke-width="5" stroke-dasharray="4.71 4.715" transform="rotate(-11.25)"/><circle r="3" fill="currentColor" stroke="none"/>
+        </svg></span>
         <span>Dişli Atölyesi</span>
       </a>
       <div class="header-actions">
@@ -34,6 +36,7 @@
           <span>Koyu tema</span>
         </label>
           <a class="source-link" href="https://github.com/umt9/sw-involute-gear-calculator">GitHub deposu <span aria-hidden="true">↗</span></a>
+          <small class="release-version">Dişli Atölyesi · v3.6.0</small>
           </div>
         </details>
       </div>
@@ -110,7 +113,12 @@
         </section>
       </div>
     </section>
-    <section id="workshop" class="tool-page panel input-panel" hidden aria-labelledby="compare-title">
+    <section id="workshop" class="tool-page" hidden aria-labelledby="workshop-title">
+      <div class="rpm-heading">
+        <h1 id="workshop-title" data-en="Workshop tools">Atölye Araçları</h1>
+        <a id="open-rpm" href="#rpm" data-en="Speed calculator →">Devir hesabı →</a>
+      </div>
+      <div class="panel input-panel">
       <h2 id="compare-title" data-en="Compare two gear pairs">İki dişli çiftini karşılaştır</h2>
       <p class="basis" data-en="Select two .gearjob files. Your draft stays unchanged.">İki .gearjob dosyası seçin. Açık taslağınız değişmez.</p>
       <div class="compare-jobs">
@@ -118,6 +126,48 @@
         <label>B<input type="file" accept=".gearjob,application/octet-stream,application/json"></label>
       </div>
       <div id="compare-output" role="status"></div>
+      </div>
+    </section>
+    <section id="rpm" class="tool-page" hidden aria-labelledby="rpm-title">
+      <div class="rpm-heading">
+        <h1 id="rpm-title" data-en="Speed calculator">Devir hesabı</h1>
+        <a href="#workshop" data-en="Compare gear pairs">Çiftleri karşılaştır</a>
+      </div>
+      <div class="rpm-layout">
+        <section class="panel input-panel">
+          <div class="ratio-tabs" role="group" aria-label="Hesaplama yöntemi" id="rpm-method">
+            <button type="button" id="rpm-by-ratio" aria-pressed="true" data-en="Enter ratio">Oran gir</button>
+            <button type="button" id="rpm-by-speed" aria-pressed="false" data-en="Enter output speed">Çıkış devri gir</button>
+          </div>
+          <div class="rpm-fields">
+            <label><span data-en="Mechanism">Mekanizma</span>
+              <select id="rpm-kind"><option value="pair" data-en="External spur gear pair">Dış düz dişli çifti</option>
+              <option value="pg" data-en="Planetary gear set">Planet sistemi</option></select>
+            </label>
+            <label><span data-en="Input speed (rpm)">Giriş devri (dev/dk)</span>
+              <input id="rpm-in" type="text" inputmode="decimal" maxlength="28" value="1500" data-min="0" data-exclusive-min>
+            </label>
+            <label id="rpm-ratio-row"><span data-en="Ratio (input / output)">Aktarım oranı (giriş / çıkış)</span>
+              <input id="rpm-ratio" type="text" inputmode="decimal" maxlength="64" value="4:1">
+            </label>
+            <label id="rpm-out-row" hidden><span data-en="Desired output speed (rpm)">İstenen çıkış devri (dev/dk)</span>
+              <input id="rpm-out" type="text" inputmode="decimal" maxlength="28" value="375" data-min="0" data-exclusive-min>
+            </label>
+          </div>
+          <p id="rpm-hint" class="basis"></p>
+        </section>
+        <section class="panel rpm-result" aria-live="polite">
+          <div class="rpm-summary">
+            <div><span id="rpm-source"></span><b id="rpm-value-in"></b></div>
+            <span aria-hidden="true" class="rpm-arrow">→</span>
+            <div><span id="rpm-driven"></span><b id="rpm-value-out"></b></div>
+          </div>
+          <div class="rpm-ratio"><span data-en="Target ratio">Hedef oran</span><strong id="rpm-value-ratio"></strong></div>
+          <p id="rpm-direction"></p>
+          <p id="rpm-note" class="basis"></p>
+          <button type="button" class="export-button" id="rpm-transfer"></button>
+        </section>
+      </div>
     </section>
     <section id="planet" class="tool-page" hidden aria-labelledby="planet-title"></section>
     <section id="pair" class="tool-page" aria-labelledby="pair-heading">

@@ -27,6 +27,11 @@ chrome.stdio[4].on("data", (data) => {
   while ((end = buffer.indexOf("\0")) >= 0) {
     const msg = JSON.parse(buffer.slice(0, end));
     buffer = buffer.slice(end + 1);
+    if (msg.method === "Runtime.exceptionThrown") {
+      const error = msg.params.exceptionDetails;
+      console.error("Uncaught script error", error.exception?.description || error.text);
+      process.exitCode = 1;
+    }
     if (!pending.has(msg.id)) continue;
     const { resolve, reject } = pending.get(msg.id);
     pending.delete(msg.id);
@@ -52,6 +57,7 @@ const timeout = setTimeout(() => {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const cmd = (method, params) => send(method, params, sessionId);
+  await cmd("Runtime.enable");
   const evaluate = async (expression) => {
     const result = await cmd("Runtime.evaluate", { expression, returnByValue: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception.description);
@@ -62,6 +68,7 @@ const timeout = setTimeout(() => {
       if (await evaluate(expression)) return;
       await sleep(100);
     }
+    console.error(await evaluate("location.href+' '+document.body?.innerText.slice(0,340)"));
     assert.fail(expression);
   };
   const display = (fields) => evaluate(JSON.stringify(fields) +
@@ -89,6 +96,9 @@ const timeout = setTimeout(() => {
   site.unref();
   const base=standalone ? pathToFileURL(input).href : "http://127.0.0.1:"+site.address().port+"/gear/";
   const origin=standalone ? base+"#pair" : base;
+  if (process.env.GEAR_RPM) {
+    return await require("./rpm-browser.cjs")({base,device,state,cmd,evaluate,wait,field,sleep,screenshot});
+  }
   if (process.env.GEAR_PLANET) {
     assert.ok(standalone);
     return await require("./planet-browser.cjs")({base,device,state,cmd,evaluate,wait,field,sleep,screenshot});
@@ -120,13 +130,18 @@ const timeout = setTimeout(() => {
     await wait('document.readyState==="complete" && document.querySelector("#gear-diagram path")');
     await screenshot("light");
     const background = () => evaluate('getComputedStyle(document.documentElement).backgroundColor');
-    await tap("#theme-toggle");
+    const switchTheme = async () => {
+      await tap("#settings summary");
+      await tap("#theme-toggle");
+      await tap("#settings summary");
+    };
+    await switchTheme();
     assert.equal(await background(),"rgb(32, 35, 39)");
     await screenshot("dark");
     await cmd("Page.reload");
     await sleep(500);
     assert.equal(await background(),"rgb(32, 35, 39)");
-    await tap("#theme-toggle");
+    await switchTheme();
     assert.equal(await background(),"rgb(238, 241, 244)");
     await tap('[data-preset="reduction"]');
     await tap('#gear-form [type=submit]');
@@ -136,8 +151,9 @@ const timeout = setTimeout(() => {
     await tap('.tool-nav [href="#measure"]');
     await tap('#measure-form [type=submit]');
     await wait('document.querySelector("#module-candidates tr")');
+    await tap('.mechanisms summary');
     await tap('.tool-nav [href="#pair"]');
-    await tap('#projects summary');
+    await tap('#my-projects');
     await field('#project-name','Mobil');
     await tap('#save-project');
     await wait('document.querySelector("#project-list").value==="Mobil"');
@@ -148,7 +164,7 @@ const timeout = setTimeout(() => {
       'window.matchMedia=undefined; String.prototype.matchAll=undefined; Object.defineProperty(window,"localStorage",{get(){throw new Error("blocked")}});'});
     await cmd("Page.reload");
     await sleep(550);
-    await tap("#theme-toggle");
+    await switchTheme();
     assert.equal(await background(),"rgb(32, 35, 39)");
     await tap('[data-preset="reduction"]');
     assert.deepEqual(await display(["center"]),["100"]);
