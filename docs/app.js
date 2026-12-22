@@ -4,7 +4,7 @@ const english = typeof document !== "undefined" && document.documentElement.lang
 const locale = english ? "en-US" : "tr-TR";
 const translations = {
   "Dişli Atölyesi": "Gear Workshop",
-  "Dişli Atölyesi v3.6.0": "Gear Workshop v3.6.0",
+  "Dişli Atölyesi v3.6.1": "Gear Workshop v3.6.1",
   "Planet Sistemi": "Planetary gears",
   "Koyu tema": "Dark mode",
   "GitHub deposu": "GitHub repository",
@@ -2068,7 +2068,7 @@ function setupPlanet(doc) {
     <small id="pg-error-${i}"></small>
   </div>`).join("");
   root.innerHTML=`<div class="pg-head"><h1 id="planet-title">${tx("Planet dişli sistemi","Planetary gear set")}</h1>
-    <span>v3.6.0</span></div>
+    <span>v3.6.1</span></div>
   <div class="pg-toolbar">
     <details id="pg-library">
       <summary>${tx("Planet projelerim","Planet projects")}</summary>
@@ -2115,14 +2115,14 @@ function setupPlanet(doc) {
       </details>
       <div class="pg-type">${tx("Düz dişli · 20° basınç açısı","Spur gears · 20° pressure angle")}<br>${tx("Profil kaydırması yok","No profile shift")}</div>
     </section>
-    <section class="pg-canvas">
-      <div class="pg-row"><h2>${tx("Ön görünüş","Front view")}</h2><div class="pg-zoom">
+    <section class="panel pg-canvas">
+      <div class="pg-row drawing-header"><h2>${tx("Önizleme","Preview")}</h2><div class="zoom" role="group" aria-label="${tx("Şema ölçeği","Diagram scale")}">
         <button id="pg-out" aria-label="${tx("Uzaklaştır","Zoom out")}">−</button>
         <button id="pg-fit" title="${tx("Sığdır","Fit")}">100%</button>
-        <button id="pg-in" aria-label="${tx("Yakınlaştır","Zoom in")}">+</button></div></div>
+        <button id="pg-in" aria-label="${tx("Yakınlaştır","Zoom in")}">+</button></div>
+        <button class="export-button" id="pg-play">▶ ${tx("Oynat","Play")}</button></div>
       <div class="pg-stage"><div id="pg-note" role="status"></div><div id="pg-art" role="img"></div></div>
       <div class="pg-motion">
-        <button id="pg-play">▶ ${tx("Oynat","Play")}</button>
         <button id="pg-reverse" aria-pressed="false" title="${tx("Yönü değiştir","Reverse direction")}">↻</button>
         <select id="pg-speed" aria-label="${tx("Dönüş hızı","Speed")}">
           <option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>

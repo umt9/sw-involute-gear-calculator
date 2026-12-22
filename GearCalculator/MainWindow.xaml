@@ -91,25 +91,31 @@
         <Style x:Key="PanelTitle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="FontSize" Value="18"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontWeight" Value="Bold"/>
         </Style>
-        <Style x:Key="CodeBlock" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
+        <Style x:Key="PreviewButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="10,6"/>
+        </Style>
+        <Style x:Key="ZoomButton" TargetType="Button" BasedOn="{StaticResource PreviewButton}">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="MinHeight" Value="38"/>
             <Setter Property="FontFamily" Value="Consolas"/>
-            <Setter Property="Padding" Value="8"/>
         </Style>
 
         <Style x:Key="ModernTextBox" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ControlBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Padding" Value="8"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlLineBrush}"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Style.Resources>
                 <Style TargetType="Border">
                     <Setter Property="CornerRadius" Value="5"/>
@@ -123,7 +129,7 @@
                     <ColumnDefinition />
                     <ColumnDefinition Width="30" />
                 </Grid.ColumnDefinitions>
-                <Border x:Name="Border" Grid.ColumnSpan="2" CornerRadius="5" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" />
+                <Border x:Name="Border" Grid.ColumnSpan="2" CornerRadius="7" Background="{DynamicResource ControlBrush}" BorderBrush="{DynamicResource ControlLineBrush}" BorderThickness="1" />
                 <Path x:Name="Arrow" Grid.Column="1" Fill="{DynamicResource MutedTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0 0 L 4 4 L 8 0 Z"/>
             </Grid>
             <ControlTemplate.Triggers>
@@ -489,16 +495,17 @@
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <WrapPanel Margin="13,6,13,10">
-                        <TextBlock x:Name="lblProfileTitle" Text="Gear profile" Style="{StaticResource PanelTitle}"
-                                   VerticalAlignment="Center" Margin="0,4,10,0"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <Button x:Name="btnPlay" Style="{StaticResource ToolButton}" Click="Play_Click" Padding="7,5" Margin="0,0,6,0" IsEnabled="False"/>
-                            <Button x:Name="btnZoomOut" Content="−" Width="32" Click="ZoomOut_Click" Style="{StaticResource ToolButton}" AutomationProperties.Name="Zoom out" IsEnabled="False"/>
-                            <Button x:Name="btnZoomFit" Content="Fit" MinWidth="48" Click="ZoomFit_Click" Style="{StaticResource ToolButton}" Margin="4,0" IsEnabled="False"/>
-                            <Button x:Name="btnZoomIn" Content="+" Width="32" Click="ZoomIn_Click" Style="{StaticResource ToolButton}" AutomationProperties.Name="Zoom in" IsEnabled="False"/>
-                        </StackPanel>
-                    </WrapPanel>
+                    <DockPanel Margin="14,12">
+                        <Button x:Name="btnPlay" DockPanel.Dock="Right" Style="{StaticResource PreviewButton}" Click="Play_Click" Margin="7,0,0,0" IsEnabled="False"/>
+                        <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="7" HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="btnZoomOut" Content="−" Width="36" Click="ZoomOut_Click" Style="{StaticResource ZoomButton}" AutomationProperties.Name="Zoom out" IsEnabled="False"/>
+                                <Button x:Name="btnZoomFit" Content="Fit" MinWidth="54" Click="ZoomFit_Click" Style="{StaticResource ZoomButton}" IsEnabled="False"/>
+                                <Button x:Name="btnZoomIn" Content="+" Width="36" Click="ZoomIn_Click" Style="{StaticResource ZoomButton}" AutomationProperties.Name="Zoom in" IsEnabled="False"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="lblProfileTitle" Text="Preview" Style="{StaticResource PanelTitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
                     <Border Grid.Row="1" Background="{DynamicResource DraftBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1" ClipToBounds="True">
                         <Grid>
                             <TextBlock x:Name="lblPreview" Panel.ZIndex="1" Background="{DynamicResource DraftBrush}" Padding="8,4" IsHitTestVisible="False" Text="Enter values and calculate to draw the gear." Foreground="{DynamicResource MutedTextBrush}" Margin="20" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -507,7 +514,6 @@
                     </Border>
                     <StackPanel Grid.Row="2" Margin="12,8">
                         <DockPanel>
-                            <TextBlock x:Name="lblZoom" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="{DynamicResource MutedTextBrush}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                             <CheckBox x:Name="chkCircles" Content="Reference circles" IsChecked="True" Foreground="{DynamicResource TextBrush}"
                                       Checked="Circles_Changed" Unchecked="Circles_Changed" VerticalAlignment="Center"/>
                         </DockPanel>
@@ -545,7 +551,24 @@
                             </StackPanel>
                         </Expander>
                         <TextBlock x:Name="lblResultsTitle" Text="Results" Style="{StaticResource PanelTitle}" Margin="0,0,0,9"/>
-                        <TextBox x:Name="txtTechData" Text="Waiting for results." Style="{StaticResource CodeBlock}" BorderThickness="0" Background="Transparent" Padding="0"/>
+                        <TextBlock x:Name="emptyResults" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap"/>
+                        <ItemsControl x:Name="measureRows">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderBrush}" Padding="0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.1*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Consolas" FontSize="14" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button x:Name="copyMeasures" Style="{StaticResource ToolButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="CopyMeasures_Click"/>
                         <Separator Margin="0,13" Background="{DynamicResource BorderBrush}"/>
                         <TextBlock x:Name="lblBevelScope" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,0,0,5" Visibility="Collapsed"/>
                         <TextBlock x:Name="lblGeometryNote" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,5" Visibility="Collapsed"/>

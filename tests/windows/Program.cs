@@ -60,7 +60,7 @@ internal static class Program
             Require(Hit(window.btnMaximize, Center(window.btnMaximize)) == 9, "Snap Layouts did not get the native MAXBUTTON target.");
 
         Click(window.btnSettings);
-        Require(window.SettingsMenu.IsOpen && window.settingsVersion.Text == "Sürüm 3.6.0", "The settings view did not show the release version.");
+        Require(window.SettingsMenu.IsOpen && window.settingsVersion.Text == "Sürüm 3.6.1", "The settings view did not show the release version.");
         window.SettingsMenu.IsOpen = false;
         Click(window.btnMaximize);
         Settle();
@@ -250,6 +250,11 @@ internal static class Program
                 encoder.Save(file);
             }
             Render("native-single");
+            Require(window.measureRows.Items.Count >= 8 && window.lblProfileTitle.Text == "Önizleme" &&
+                window.btnPlay.IsEnabled, "Single gear preview and results");
+            Click(window.btnTheme);
+            Render("native-single-light");
+            Click(window.btnTheme);
             Render("native-single-narrow", 430, 660);
             Require(window.projectsTitle.Visibility == Visibility.Collapsed && window.settingsTitle.Visibility == Visibility.Collapsed &&
                 window.SinglePane.VerticalScrollBarVisibility == ScrollBarVisibility.Auto && Grid.GetRow(window.SingleResultsPanel) == 2,

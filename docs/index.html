@@ -7,7 +7,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#202327" media="(prefers-color-scheme: dark)">
-  <title>Dişli Atölyesi v3.6.0</title>
+  <title>Dişli Atölyesi v3.6.1</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -36,7 +36,7 @@
           <span>Koyu tema</span>
         </label>
           <a class="source-link" href="https://github.com/umt9/sw-involute-gear-calculator">GitHub deposu <span aria-hidden="true">↗</span></a>
-          <small class="release-version">Dişli Atölyesi · v3.6.0</small>
+          <small class="release-version">Dişli Atölyesi · v3.6.1</small>
           </div>
         </details>
       </div>
@@ -217,6 +217,11 @@
       <section class="panel drawing-panel" aria-labelledby="drawing-title">
         <div class="drawing-header">
           <h2 id="drawing-title">Önizleme</h2>
+          <div class="zoom" role="group" aria-label="Şema ölçeği">
+            <button type="button" data-zoom="-25" aria-label="Uzaklaştır">−</button>
+            <button type="button" data-zoom="0" aria-label="Ölçeği sıfırla" title="Ölçeği sıfırla">100%</button>
+            <button type="button" data-zoom="25" aria-label="Yakınlaştır">+</button>
+          </div>
           <button type="button" id="pair-play" class="export-button">▶ Oynat</button>
         </div>
         <div class="drawing">
@@ -224,11 +229,6 @@
             <title id="diagram-title">Pinyon ve çarkın kavrama şeması</title>
             <g id="diagram-gears"></g>
           </svg>
-          <div class="zoom" role="group" aria-label="Şema ölçeği">
-            <button type="button" data-zoom="-25" aria-label="Uzaklaştır">−</button>
-            <button type="button" data-zoom="0" aria-label="Ölçeği sıfırla" title="Ölçeği sıfırla">100%</button>
-            <button type="button" data-zoom="25" aria-label="Yakınlaştır">+</button>
-          </div>
         </div>
         <p id="diagram-note" role="status"></p>
         <div class="quick-results" aria-hidden="true">

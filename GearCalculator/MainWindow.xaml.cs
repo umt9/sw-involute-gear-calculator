@@ -65,7 +65,9 @@ public partial class MainWindow : Window
         Theme("WindowBrush", "#EEF1F4", "#202327");
         Theme("PanelBrush", "#FFFFFF", "#292D32");
         Theme("DraftBrush", "#F4F7FA", "#1B1F24");
-        Theme("GridBrush", "#DCE4EB", "#303841");
+        Theme("GridBrush", "#14355374", "#12A8DCFF");
+        Theme("ControlBrush", "#F9FAFB", "#191C20");
+        Theme("ControlLineBrush", "#758391", "#717D88");
         Theme("BorderBrush", "#CCD3DA", "#424951");
         Theme("HoverBrush", "#F4F7FA", "#22272E");
         Theme("MutedTextBrush", "#505D69", "#A6ADB5");
@@ -220,7 +222,7 @@ public partial class MainWindow : Window
         panelShift.Header = T("İleri ayarlar", "Advanced settings");
         btnSingleTab.Content = T("Tek Dişli", "Single Gear");
         btnWorkshopTab.Content = T("Atölye Araçları", "Workshop Tools");
-        lblMainTitle.Text = T("Dişli girdileri", "Gear inputs");
+        lblMainTitle.Text = T("Ölçüler", "Dimensions");
         lblGearType.Text = T("Dişli tipi", "Gear type");
         lblBasicParams.Text = T("Temel parametreler", "Basic parameters");
         UpdateGearFields();
@@ -256,17 +258,19 @@ public partial class MainWindow : Window
         ExportSnapshot.Content = T(".gearjob kaydet", "Export .gearjob");
         UpdateProjectActions();
         RemoveSnapshot.Content = T("Sil", "Delete");
-        lblProfileTitle.Text = T("Dişli profili", "Gear profile");
+        lblProfileTitle.Text = T("Önizleme", "Preview");
         lblPreview.Text = T("Profili çizmek için değerleri girip hesaplayın.", "Enter values and calculate to draw the gear.");
         chkCircles.Content = T("Referans daireleri", "Reference circles");
         lblPitchCircle.Text = T("d Bölüm", "d Pitch");
         lblTipCircle.Text = T("da Diş üstü", "da Tip");
         lblRootCircle.Text = T("df Diş dibi", "df Root");
         lblBaseCircle.Text = T("db Temel", "db Base");
-        btnZoomFit.Content = T("Sığdır", "Fit");
+        btnZoomFit.ToolTip = T("Sığdır", "Fit");
+        AutomationProperties.SetName(btnZoomFit, (string)btnZoomFit.ToolTip);
         AutomationProperties.SetName(btnZoomIn, T("Yakınlaştır", "Zoom in"));
         AutomationProperties.SetName(btnZoomOut, T("Uzaklaştır", "Zoom out"));
-        lblResultsTitle.Text = T("Ölçüler", "Dimensions");
+        lblResultsTitle.Text = T("Sonuçlar", "Results");
+        copyMeasures.Content = T("Ölçüleri kopyala", "Copy dimensions");
         btnExport.Content = T("DXF dışa aktar", "Export DXF");
         btnCompare.Content = T("Atölyede karşılaştır", "Compare in workshop");
         lblValidation.Text = "";
@@ -358,6 +362,22 @@ public partial class MainWindow : Window
         }
     }
 
+    private sealed record Measurement(string Label, string Value);
+
+    private void CopyMeasures_Click(object sender, RoutedEventArgs e)
+    {
+        if (measureRows.ItemsSource is not List<Measurement> rows) return;
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, rows.Select(row => $"{row.Label}  {row.Value}")));
+            lblActionStatus.Text = T("Ölçüler kopyalandı.", "Dimensions copied.");
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            lblActionStatus.Text = T("Panoya erişilemedi. Yeniden deneyin.", "Clipboard unavailable. Try again.");
+        }
+    }
+
     private void UpdateResult()
     {
         var gear = previewGear;
@@ -379,12 +399,14 @@ public partial class MainWindow : Window
         lblPreviewMode.Text = available ? gear!.SpurProfile != null
             ? T("Referans profil · mm", "Reference profile · mm")
             : T("Şematik diş profili · mm", "Schematic tooth profile · mm") : "";
-        if (gear is null)
-            txtTechData.Text = T("Sonuçlar bekleniyor.", "Waiting for results.");
-        else
+        copyMeasures.Visibility = gear is null ? Visibility.Collapsed : Visibility.Visible;
+        emptyResults.Visibility = gear is null ? Visibility.Visible : Visibility.Collapsed;
+        emptyResults.Text = T("Sonuçlar bekleniyor.", "Waiting for results.");
+        measureRows.ItemsSource = null;
+        if (gear is not null)
         {
-            string Measure(string tr, string en, double value) => $"{T(tr, en)}  {N(value)} mm";
-            var measures = new List<string>
+            Measurement Measure(string tr, string en, double value, string unit = " mm") => new(T(tr, en), N(value) + unit);
+            var measures = new List<Measurement>
             {
                 Measure("Bölüm çapı d", "Pitch dia. d", gear.PitchDiameter),
                 Measure("Diş üstü çapı da", "Tip dia. da", gear.OuterDiameter),
@@ -392,13 +414,13 @@ public partial class MainWindow : Window
                 Measure("Temel çap db", "Base dia. db", gear.BaseDiameter),
                 Measure("Normal adım p", "Normal pitch p", gear.Pitch),
                 Measure("Alın adımı pt", "Transverse pitch pt", gear.TransversePitch),
-                $"{T("Normal açı", "Normal angle")}  {N(gear.NormalPressureAngle)}°",
-                $"{T("Alın açısı", "Transverse angle")}  {N(gear.TransversePressureAngle)}°"
+                Measure("Normal açı", "Normal angle", gear.NormalPressureAngle, "°"),
+                Measure("Alın açısı", "Transverse angle", gear.TransversePressureAngle, "°")
             };
             if (gear.HelixAngle != 0)
-                measures.Add($"{T("Helis açısı", "Helix angle")}  {N(gear.HelixAngle)}°");
+                measures.Add(Measure("Helis açısı", "Helix angle", gear.HelixAngle, "°"));
             if (gear.Type == GearType.Bevel)
-                measures.Add($"{T("Bölüm konisi açısı", "Pitch cone angle")}  {N(gear.BevelPitchAngle)}°");
+                measures.Add(Measure("Bölüm konisi açısı", "Pitch cone angle", gear.BevelPitchAngle, "°"));
             if (gear.Type == GearType.Spur)
                 measures.Add(Measure("Bölümde diş kalınlığı", "Pitch tooth thickness", gear.ToothThickness));
             if (gear.Width > 0)
@@ -408,8 +430,8 @@ public partial class MainWindow : Window
             if (gear.Bore > 0)
                 measures.Add(Measure("Mil deliği çapı", "Bore dia.", gear.Bore));
             if (gear.KeywayWidth > 0 && gear.KeywayDepth > 0)
-                measures.Add($"{T("Kama yuvası", "Keyway")}  {N(gear.KeywayWidth)} × {N(gear.KeywayDepth)} mm");
-            txtTechData.Text = string.Join("\n", measures);
+                measures.Add(new(T("Kama yuvası", "Keyway"), $"{N(gear.KeywayWidth)} × {N(gear.KeywayDepth)} mm"));
+            measureRows.ItemsSource = measures;
         }
         RenderPreview();
     }
@@ -447,7 +469,11 @@ public partial class MainWindow : Window
     private void ZoomIn_Click(object sender, RoutedEventArgs e) => SetZoom(zoom * 1.25);
     private void ZoomFit_Click(object sender, RoutedEventArgs e) => SetZoom(1);
     private void Circles_Changed(object sender, RoutedEventArgs e) { if (!initializing) RenderPreview(); }
-    private void GearCanvas_SizeChanged(object sender, SizeChangedEventArgs e) { if (!initializing) RenderPreview(); }
+    private void GearCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        lblProfileTitle.Visibility = e.NewSize.Width < 360 ? Visibility.Collapsed : Visibility.Visible;
+        if (!initializing) RenderPreview();
+    }
 
     private void GearCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
     {
@@ -471,12 +497,12 @@ public partial class MainWindow : Window
             lblPreviewMode.Text = T("Önceki geçerli sonuç", "Previous valid result");
         lblPreview.Visibility = previewGear == null && lastDrawing == null ? Visibility.Visible : Visibility.Collapsed;
         circleLegend.Visibility = previewGear != null && chkCircles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        lblZoom.Text = previewGear != null ? $"{zoom:P0}" : "";
+        btnZoomFit.Content = previewGear != null ? $"{Math.Round(zoom * 100)}%" : T("Sığdır", "Fit");
         if (width <= 0 || height <= 0) return;
 
-        for (double x = (width / 2) % 24; x < width; x += 24)
+        for (double x = (width / 2) % 16; x < width; x += 16)
             DrawLine(x, 0, x, height, "GridBrush");
-        for (double y = (height / 2) % 24; y < height; y += 24)
+        for (double y = (height / 2) % 16; y < height; y += 16)
             DrawLine(0, y, width, y, "GridBrush");
         var gear = previewGear ?? lastDrawing;
         if (gear is null) return;

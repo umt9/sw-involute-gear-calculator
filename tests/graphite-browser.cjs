@@ -96,6 +96,9 @@ const timeout = setTimeout(() => {
   site.unref();
   const base=standalone ? pathToFileURL(input).href : "http://127.0.0.1:"+site.address().port+"/gear/";
   const origin=standalone ? base+"#pair" : base;
+  if (process.env.GEAR_THEME) {
+    return await require("./theme-browser.cjs")({base,device,cmd,evaluate,wait,sleep,screenshot});
+  }
   if (process.env.GEAR_RPM) {
     return await require("./rpm-browser.cjs")({base,device,state,cmd,evaluate,wait,field,sleep,screenshot});
   }

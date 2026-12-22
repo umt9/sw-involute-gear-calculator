@@ -8,14 +8,14 @@ Gear Workshop is a standalone app for calculating gear dimensions and inspecting
 
 | Platform or task | Version | Download or open |
 | --- | --- | --- |
-| Windows x64 | v3.6.0 · Stable | [Windows executable](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.0/Disli-Atolyesi-Windows-x64.exe) |
-| Offline web app | v3.6.0 · Stable | [Single HTML file](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.0/Disli-Atolyesi-Web.html) |
-| Try the calculator online | v3.6.0 · Live site | [Open in your browser](https://umt9.github.io/sw-involute-gear-calculator/) |
-| Android 8.0 or later | v3.6.0 · Stable | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.0/Disli-Atolyesi-Android.apk) |
+| Windows x64 | v3.6.1 · Stable | [Windows executable](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.1/Disli-Atolyesi-Windows-x64.exe) |
+| Offline web app | v3.6.1 · Stable | [Single HTML file](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.1/Disli-Atolyesi-Web.html) |
+| Try the calculator online | v3.6.1 · Live site | [Open in your browser](https://umt9.github.io/sw-involute-gear-calculator/) |
+| Android 8.0 or later | v3.6.1 · Stable | [Android APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.1/Disli-Atolyesi-Android.apk) |
 
-[Stable release and SHA-256 checksums](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.0) · [Previous stable version](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.5.0)
+[Stable release and SHA-256 checksums](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.1) · [Previous stable version](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.0)
 
-The Windows executable is unsigned and uses the Microsoft Edge WebView2 Runtime. Open the offline HTML in Chrome or Edge. If the site still shows the previous version, close all app tabs and reopen the site. On Android, install over v3.5.0 to keep your projects. Export any projects you want to transfer from the separate preview app.
+The Windows executable is unsigned and uses the Microsoft Edge WebView2 Runtime. Open the offline HTML in Chrome or Edge. If the site still shows the previous version, close all app tabs and reopen the site. On Android, install over v3.6.0 to keep your projects. Export any projects you want to transfer from the separate preview app.
 
 ## Target ratios and speed
 
@@ -23,7 +23,7 @@ In the workshop speed calculator, enter 1,500 rpm at the input and 375 rpm at th
 
 With the ring fixed, the sun drives the carrier. A 20-tooth sun, four 20-tooth planets and a 60-tooth ring give one carrier revolution for every four sun revolutions. Add clearance on both sides of the ring. A 50 mm outside diameter with 0.5 mm clearance on each side requires 51 mm and exceeds a 50 mm mounting limit.
 
-![Planetary set with a 4:1 ratio, 47.75 mm outside diameter and 48.75 mm mounting space](screenshots/planet-360.png)
+![Dark theme with four planets and a 4:1 ratio](screenshots/planet-361.png)
 
 ## Try a gear pair
 
@@ -47,4 +47,4 @@ For every two turns of the pinion, the gear turns once in the opposite direction
 
 The drawings show geometry. Load capacity, manufacturing tolerances and suitability for printing require separate checks. 3D models and STL/3MF export are not yet available.
 
-[v3.6.0 source](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.6.0) · [Development and tests](DEVELOPMENT.md) · [Android](android/README.md) · [MIT license](LICENSE)
+[v3.6.1 source](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.6.1) · [Development and tests](DEVELOPMENT.md) · [Android](android/README.md) · [MIT license](LICENSE)

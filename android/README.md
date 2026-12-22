@@ -4,7 +4,7 @@
 
 | Paket / Package | Sürüm / Version | İndir / Download |
 | --- | --- | --- |
-| Kararlı / Stable | [v3.6.0](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.0) | [APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.0/Disli-Atolyesi-Android.apk) |
+| Kararlı / Stable | [v3.6.1](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.1) | [APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.1/Disli-Atolyesi-Android.apk) |
 | Arşiv / Archive | [v3.6.0 Preview 4](https://github.com/umt9/sw-involute-gear-calculator/releases/tag/v3.6.0-preview.4) | [Test APK](https://github.com/umt9/sw-involute-gear-calculator/releases/download/v3.6.0-preview.4/Disli-Atolyesi-Android-360-Test.apk) |
 
 Android 8.0 veya üzeri ve güncel bir Android System WebView gerekir. v3.5.0’dan v3.6.0’a güncelleme Android emülatöründe (API 37) sınandı. Güncellemeden önce önemli projelerinizi `.gearjob` dosyası olarak dışa aktarın. Önizleme 4, kararlı Android sürümünden ayrı kurulur.
@@ -20,7 +20,7 @@ The Android app bundles the calculator from `docs/` for offline use. It requires
 
 ## Build on Windows
 
-For the stable APK use [v3.6.0](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.6.0) (version code 13). The [v3.5.0 Android source](https://github.com/umt9/sw-involute-gear-calculator/tree/247e1c12eebe84ac9a18d91f266451495462f4a1) (version code 12) was added after the v3.5.0 tag. The build script uses the manifest in your checkout and your own signing key. A local build cannot update an official installation signed with a different key.
+For the stable APK use [v3.6.1](https://github.com/umt9/sw-involute-gear-calculator/tree/v3.6.1) (version code 14). The [v3.5.0 Android source](https://github.com/umt9/sw-involute-gear-calculator/tree/247e1c12eebe84ac9a18d91f266451495462f4a1) (version code 12) was added after the v3.5.0 tag. The build script uses the manifest in your checkout and your own signing key. A local build cannot update an official installation signed with a different key.
 
 Install JDK 17 or later, Android SDK Platform 35 and Android SDK Build-Tools 35.0.0. Set `JAVA_HOME` and `ANDROID_HOME` to their installation directories. Run the following commands from the repository root in PowerShell. Generate the key only once and keep it outside the repository.
 
