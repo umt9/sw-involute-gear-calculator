@@ -321,10 +321,17 @@
                                 <TextBlock x:Name="ProjectLabel"/>
                                 <TextBox x:Name="ProjectName" MaxLength="60" AutomationProperties.LabeledBy="{Binding ElementName=ProjectLabel}"/>
                                 <Button x:Name="SaveSnapshot" Click="SaveSnapshot_Click" Style="{StaticResource ToolButton}" Margin="0,5"/>
+                                <TextBlock x:Name="SearchLabel" Margin="0,6,0,0"/>
+                                <TextBox x:Name="ProjectSearch" MaxLength="60" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}" Margin="0,4"/>
                                 <ComboBox x:Name="Projects" DisplayMemberPath="Title" AutomationProperties.Name="{Binding Header, ElementName=ProjectShelf}"/>
+                                <TextBlock x:Name="SelectedInfo" TextWrapping="Wrap" Margin="0,4" Foreground="{DynamicResource MutedTextBrush}" AutomationProperties.LiveSetting="Polite"/>
                                 <WrapPanel Margin="0,6">
                                     <Button x:Name="OpenSnapshot" Click="OpenSnapshot_Click" Style="{StaticResource ToolButton}"/>
-                                    <Button x:Name="RemoveSnapshot" Click="RemoveSnapshot_Click" Style="{StaticResource ToolButton}" Margin="6,0"/>
+                                    <Button x:Name="CopySnapshot" Click="CopySnapshot_Click" Style="{StaticResource ToolButton}" Margin="6,0"/>
+                                    <Button x:Name="RemoveSnapshot" Click="RemoveSnapshot_Click" Style="{StaticResource ToolButton}"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button x:Name="ExportSnapshot" Click="ExportSnapshot_Click" Style="{StaticResource ToolButton}"/>
                                 </WrapPanel>
                             </StackPanel>
                         </Expander>

@@ -100,6 +100,7 @@
             <ComboBox x:Name="ShelfList" Width="190" DisplayMemberPath="Title" AutomationProperties.Name="Projects"/>
             <Button x:Name="ShelfA" Content="A"/>
             <Button x:Name="ShelfB" Content="B"/>
+            <Button x:Name="ManageProjects" Content="Projelerim"/>
             <TextBlock x:Name="ShelfStatus" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
         </WrapPanel>
     <TabControl x:Name="WorkshopTabs" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="10">

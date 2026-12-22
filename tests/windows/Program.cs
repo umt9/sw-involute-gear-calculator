@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using GearCalculator;
+using System.IO;
+using System.Text.Json;
 
 // Exercise the compiled WPF controls in memory. No window or file picker is shown.
 internal static class Program
@@ -29,10 +31,119 @@ internal static class Program
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    private static void LibrarySafety()
+    {
+        var folder = Directory.CreateTempSubdirectory("library-check-").FullName;
+        var path = Path.Combine(folder, "projects.json");
+        var pair = new WorkshopJob(1, WorkshopKind.ExternalSpur, 2, 20, 40, 20, null, false);
+        var reduction = pair with { Module = 2.5, Teeth2 = 60 };
+        string Row(WorkshopJob job) => JsonSerializer.Serialize(new { Title = "Redüktör", Job = job });
+        string both = $"[{Row(pair)},{Row(reduction)}]";
+        File.WriteAllText(path, both);
+        MainWindow Start()
+        {
+            var w = new MainWindow();
+            w.StartDrafts(folder);
+            return w;
+        }
+        var a = Start();
+        var b = Start();
+        a.ProjectSearch.Text = "REDUKTOR";
+        Require(a.Projects.Items.Count == 2, "Accent search lost duplicate.");
+        a.Projects.SelectedIndex = 1;
+        Require(a.SelectedInfo.Text.Contains("20/60"), "Wrong summary.");
+        Click(a.OpenSnapshot);
+        Require(a.WorkshopPane.ShelfSelection == reduction, "Wrong duplicate opened.");
+        Click(b.CopySnapshot);
+        string changed = File.ReadAllText(path);
+        Click(a.CopySnapshot);
+        Require(File.ReadAllText(path) == changed, "A stale window wrote into a changed library.");
+        Require(a.Projects.SelectedIndex == -1 && !a.RemoveSnapshot.IsEnabled, "Stale selection still active.");
+        a.Close();
+        b.Close();
+
+        File.WriteAllText(path, both);
+        var w = Start();
+        w.WorkshopPane.ShowProject(pair, "Active", true);
+        w.ProjectSearch.Text = "REDUKTOR";
+        w.Projects.SelectedIndex = 1;
+        Click(w.CopySnapshot);
+        Require(w.SelectedJob == reduction && w.WorkshopPane.ShelfSelection == pair,
+            "Copy changed draft or copied the wrong project.");
+        string exported = Path.Combine(folder, "copy.gearjob");
+        WorkshopEngine.WriteJob(exported, w.SelectedJob!);
+        var read = WorkshopEngine.ReadJob(exported);
+        double Center(WorkshopJob j) => WorkshopEngine.Geometry(j.Kind, j.Module, j.Teeth1, j.Teeth2!.Value, 0).Distance;
+        Require(Center(read) == 100 && Center(w.WorkshopPane.ShelfSelection!) == 60, "Wrong centers.");
+        w.Projects.SelectedIndex = 2;
+        Require(w.SelectedJob == reduction, "Original altered by copy.");
+        w.RemoveSelected();
+        Require(w.Projects.Items.Count == 2, "Wrong number removed.");
+        w.Projects.SelectedIndex = 1;
+        Require(w.SelectedJob == pair, "Removed wrong sibling.");
+        string intact = File.ReadAllText(path);
+        w.ProjectSearch.Text = "no match";
+        w.RemoveSelected();
+        Require(!w.RemoveSnapshot.IsEnabled && File.ReadAllText(path) == intact, "Empty filter deleted project.");
+        w.ProjectSearch.Clear();
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Click(w.CopySnapshot);
+            Require(w.DraftStatus.Text.Contains("durduruldu") && w.Projects.Items.Count == 2,
+                "Failed replacement reported success.");
+        }
+        Require(File.ReadAllText(path) == intact, "Failed replacement damaged library.");
+        w.Close();
+        Console.WriteLine("PASS REDUKTOR duplicate selection, copy, 100/60 centers, exact delete, empty search and denied replace.");
+
+        File.WriteAllText(path, $"[{Row(pair)}]");
+        a = Start();
+        b = Start();
+        b.RemoveSelected();
+        b.WorkshopPane.ShowProject(reduction, "New", true);
+        b.WorkshopPane.ShelfTitle.Text = "Redüktör";
+        Click(b.WorkshopPane.ShelfSave);
+        Require(b.SelectedJob == reduction, "Same-title replacement failed.");
+        changed = File.ReadAllText(path);
+        a.RemoveSelected();
+        Require(File.ReadAllText(path) == changed && a.Projects.SelectedIndex == -1, "Stale delete lost replacement.");
+        b.txtTeeth.Text = "36";
+        b.FlushDraft();
+        a.txtTeeth.Text = "42";
+        a.FlushDraft();
+        a.Close();
+        b.Close();
+        w = Start();
+        Require(w.txtTeeth.Text == "36", "Concurrent autosave overwrote new draft.");
+        w.Close();
+        File.WriteAllText(path, $"[{Row(pair)},{Row(pair)}]");
+        w = Start();
+        Require(!w.RemoveSnapshot.IsEnabled, "Ambiguous delete enabled.");
+        w.Close();
+        foreach (var bad in new[] { "null", "{\"Title\":\"a\",\"Title\":\"b\"}",
+            Row(pair).Replace("\"Module\":2", "\"Module\":2,\"Future\":7"),
+            Row(pair).Replace("\"Module\":2", "\"Module\":3,\"Module\":2") })
+        {
+            var raw = $"[{bad},{Row(reduction)}]";
+            File.WriteAllText(path, raw);
+            w = Start();
+            Require(w.SelectedJob == reduction && !w.SaveSnapshot.IsEnabled && !w.CopySnapshot.IsEnabled &&
+                !w.RemoveSnapshot.IsEnabled && w.ExportSnapshot.IsEnabled, "Unsafe partial recovery.");
+            w.Close();
+            Require(File.ReadAllText(path) == raw, "Unknown data lost.");
+        }
+        File.WriteAllText(path, "[{");
+        w = Start();
+        Require(!w.SaveSnapshot.IsEnabled && !w.WorkshopPane.ShelfSave.IsEnabled, "Broken file writable.");
+        w.Close();
+        Console.WriteLine("PASS two windows, same-name replacement, stale copy/delete/draft, ambiguous rows and strict recovery.");
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
         var app = new App();
+        LibrarySafety();
         var window = new MainWindow();
         var workshop = (WorkshopControl)window.FindName("WorkshopPane");
         T MainField<T>(string id) => (T)window.FindName(id);
@@ -183,13 +294,28 @@ internal static class Program
         Require(third.WorkshopPane.ShelfSelection == pair, "Pair not restored to A.");
         Click(third.WorkshopPane.ShelfB);
         Require(third.WorkshopPane.JobBName.Text == "Pair", "Pair not restored to B.");
+        Click(third.WorkshopPane.ManageProjects);
+        Require(third.ProjectShelf.IsExpanded && third.Projects.SelectedItem == third.WorkshopPane.ShelfList.SelectedItem,
+            "Manage projects lost the Workshop selection.");
+        third.ProjectSearch.Text = "NO MATCH";
+        Require(!third.CopySnapshot.IsEnabled && !third.ExportSnapshot.IsEnabled && !third.OpenSnapshot.IsEnabled, "Empty search actions.");
+        third.ProjectSearch.Text = "paır";
+        Require(third.Projects.Items.Count == 1 && third.ExportSnapshot.IsEnabled, "Turkish search or job export unavailable.");
+        var beforeCopy = third.txtTeeth.Text;
+        Click(third.CopySnapshot);
+        Require(third.Projects.Items.Count == 3 && third.txtTeeth.Text == beforeCopy &&
+            third.ProjectSearch.Text == "" && third.ExportSnapshot.IsEnabled, "Copy replaced active input.");
+        Click(third.OpenSnapshot);
+        Require(third.WorkshopPane.ShelfSelection == pair, "Copied pair changed.");
+        third.ProjectSearch.Text = "Test";
+        Require(!third.ExportSnapshot.IsEnabled && third.CopySnapshot.IsEnabled, "Draft should be copyable but not exportable.");
         third.Close();
         string saved = System.IO.Path.Combine(folderPath, "projects.json");
         var damaged = "[null," + System.IO.File.ReadAllText(saved)[1..];
         System.IO.File.WriteAllText(saved, damaged);
         var recovered = new MainWindow();
         recovered.StartDrafts(folderPath);
-        Require(recovered.Projects.Items.Count == 2 && !recovered.SaveSnapshot.IsEnabled &&
+        Require(recovered.Projects.Items.Count == 3 && !recovered.CopySnapshot.IsEnabled && !recovered.SaveSnapshot.IsEnabled &&
             !recovered.RemoveSnapshot.IsEnabled && !recovered.WorkshopPane.ShelfSave.IsEnabled, "Recovery must protect the original library.");
         Click(recovered.OpenSnapshot);
         Require(recovered.WorkshopPane.ShelfSelection == pair, "Valid project inaccessible after damage.");

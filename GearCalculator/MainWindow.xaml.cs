@@ -36,7 +36,10 @@ public partial class MainWindow : Window
         UpdateGearFields();
         OpenWorkshop(false);
         Loaded += (_, _) => StartDrafts(System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DisliAtolyesi", "single-v1"));
+            Environment.GetCommandLineArgs().Skip(1).Contains("--portable")
+                ? AppContext.BaseDirectory
+                : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DisliAtolyesi", "single-v1"));
     }
 
     private string T(string turkish, string english) => IsTurkish ? turkish : english;
@@ -205,6 +208,10 @@ public partial class MainWindow : Window
         ProjectLabel.Text = T("Proje adı", "Project name");
         SaveSnapshot.Content = T("Yeni kayıt", "Save new");
         OpenSnapshot.Content = T("Aç", "Open");
+        SearchLabel.Text = T("Proje ara", "Search projects");
+        CopySnapshot.Content = T("Kopyala", "Duplicate");
+        ExportSnapshot.Content = T(".gearjob kaydet", "Export .gearjob");
+        UpdateProjectActions();
         RemoveSnapshot.Content = T("Sil", "Delete");
         lblProfileTitle.Text = T("Dişli profili", "Gear profile");
         lblPreview.Text = T("Profili çizmek için değerleri girip hesaplayın.", "Enter values and calculate to draw the gear.");

@@ -322,7 +322,7 @@ public partial class WorkshopControl : UserControl
     private const string JobExtension = ".gearjob";
     private string JobFilter => L("Dişli Atölyesi kaydı (*.gearjob)|*.gearjob", "Gear workshop job (*.gearjob)|*.gearjob");
 
-    private void Save(WorkshopJob? job, TextBlock feedback)
+    internal void Save(WorkshopJob? job, TextBlock feedback)
     {
         if (job is null)
             return;
@@ -533,6 +533,7 @@ public partial class WorkshopControl : UserControl
     private void RefreshLanguage()
     {
         ShelfSave.Content = L("Projeye kaydet", "Save project");
+        ManageProjects.Content = L("Projelerim", "My projects");
         ShelfA.Content = L("A’ya aç", "Open A");
         ShelfB.Content = L("B’ye aç", "Open B");
         ShelfTitle.ToolTip = L("Proje adı", "Project name");
